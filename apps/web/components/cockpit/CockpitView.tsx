@@ -1514,11 +1514,11 @@ export function CockpitView() {
               <LearnStep step="10" label="Sinyal karnesi — hangi sinyal hangi zaman diliminde kanıtlı" wide>
                 <SubsignalScorecardPanel />
               </LearnStep>
-              <LearnStep step="11" label="Teknik oy (v4, canlı) — üretici + doğrulama karnesi; geri alma owner kararı" wide>
+              <LearnStep step="11" label="Teknik oy yarışı — v4 (gölge) ile canlı oy, piyasa yönü ve plasebo; v4'e geçiş owner kararı" wide>
                 <TabbedBox
                   tabs={[
-                    { key: "producer", label: "Canlı yön", node: <TfScoringShadowPanel /> },
-                    { key: "race", label: "Karne", node: <TfScoringRacePanel /> },
+                    { key: "producer", label: "v4 yönü", node: <TfScoringShadowPanel /> },
+                    { key: "race", label: "Yarış", node: <TfScoringRacePanel /> },
                   ]}
                 />
               </LearnStep>

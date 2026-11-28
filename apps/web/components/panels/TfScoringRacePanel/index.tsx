@@ -6,23 +6,26 @@ import { LoadingState } from "@/components/shell/LoadingState";
 import { useTfScoringRace } from "@/lib/queries/hooks";
 import type { TfScoringRaceDesign, TfScoringRaceView } from "@/types/uncontracted";
 
-// Doğrulama karnesi (2026-07-12 owner kararı): v4 CANLI teknik oy — kanıtı
-// backtest-only olduğu için her yön çağrısı gerçekleşen ileri-getiriyle
-// puanlanır ve yedek motor + taban (al-tut) ile yan yana kıyaslanır.
-// V4_BEHIND görülürse geri-alma owner kararı (touche_v4=false, tek satır).
-// Frontend HESAP YAPMAZ; otomatik aksiyon YOK.
+// Teknik oy yarışı: v4 (owner formülü) 31 Ekim 2026'dan beri gölgede; canlı teknik oy
+// zemin motorudur. Her yön çağrısı gerçekleşen ileri-getiriyle puanlanır ve canlı oy,
+// hep yukarı, hep aşağı ve plaseboyla yan yana kıyaslanır. v4'ü canlıya almak owner
+// kararı. Frontend HESAP YAPMAZ; otomatik aksiyon YOK.
 
 const DESIGN_LABEL: Record<string, string> = {
-  v4: "v4 (CANLI oy)",
+  live: "Canlı oy (zemin)",
+  v4: "v4 (gölge)",
   backup: "Yedek motor",
-  baseline: "Taban (al-tut)",
+  baseline: "Hep yukarı",
+  always_down: "Hep aşağı",
+  placebo: "Plasebo",
 };
-const DESIGN_ORDER = ["v4", "backup", "baseline"];
+const DESIGN_ORDER = ["live", "v4", "backup", "baseline", "always_down", "placebo"];
 
 const VERDICT: Record<string, { label: string; cls: string }> = {
   COLLECTING: { label: "kanıt biriktiriyor", cls: "bg-white/5 text-white/40" },
-  V4_AHEAD: { label: "v4 önde", cls: "bg-signal-up/20 text-signal-up" },
-  V4_BEHIND: { label: "v4 GERİDE — geri-alma?", cls: "bg-signal-down/20 text-signal-down" },
+  V4_AHEAD: { label: "v4 canlıdan iyi", cls: "bg-signal-up/20 text-signal-up" },
+  V4_BEHIND: { label: "v4 canlıdan kötü", cls: "bg-signal-down/20 text-signal-down" },
+  NO_DIFFERENCE: { label: "fark yok", cls: "bg-white/10 text-white/60" },
 };
 
 function fmtPct(v?: number | null): string {
@@ -43,7 +46,7 @@ function DesignRow({ name, d, best }: { name: string; d: TfScoringRaceDesign; be
     >
       <span className="w-28 truncate text-[11px] text-white/80">
         {DESIGN_LABEL[name] ?? name}
-        {name === "v4" ? <span className="ml-1 text-signal-up/70">★</span> : null}
+        {name === "live" ? <span className="ml-1 text-signal-up/70">★</span> : null}
       </span>
       <span className="text-[10px] uppercase tracking-wide text-white/40">n={d.decisive}</span>
       <span className="flex items-center gap-2">
@@ -72,7 +75,7 @@ export function TfScoringRacePanel() {
   if (isLoading) {
     return (
       <PanelFrame id="tf_scoring_race">
-        <PanelHeader title="v4 Doğrulama Karnesi" />
+        <PanelHeader title="Teknik Oy Yarışı" />
         <LoadingState />
       </PanelFrame>
     );
@@ -82,7 +85,8 @@ export function TfScoringRacePanel() {
   const designs = d?.designs ?? {};
   const hasData = d?.status === "OK" && (d?.resolved ?? 0) > 0;
   const verdict = VERDICT[d?.race_status ?? "COLLECTING"] ?? VERDICT.COLLECTING;
-  const v4Avg = designs.v4?.avg_return_pct ?? null;
+  const ci = d?.v4_minus_live_ci ?? null;
+  const same = d?.same_rows ?? {};
   const bestName =
     Object.entries(designs).reduce<[string, number]>(
       (best, [k, v]) => ((v.avg_return_pct ?? -Infinity) > best[1] ? [k, v.avg_return_pct ?? -Infinity] : best),
@@ -94,8 +98,8 @@ export function TfScoringRacePanel() {
   return (
     <PanelFrame id="tf_scoring_race">
       <PanelHeader
-        title="v4 Doğrulama Karnesi"
-        subtitle="canlı oy sınavda — puanlar, karar owner'ın"
+        title="Teknik Oy Yarışı"
+        subtitle="v4 gölgede — canlı oyla, piyasa yönüyle ve plaseboyla kıyas"
         actions={
           <span
             className={`rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide ${verdict.cls}`}
@@ -105,10 +109,11 @@ export function TfScoringRacePanel() {
         }
       />
       <p className="mb-2 rounded border border-white/10 bg-white/[0.02] px-2 py-1 text-[11px] leading-5 text-white/55">
-        <strong className="text-white/75">v4 artık canlı teknik oy</strong> ama kanıtı backtest
-        kaynaklı; her yön çağrısı fiyatla deftere yazılır, ufuk dolunca gerçekleşen hareketle
-        puanlanır. v4 yeterli örneklemde <strong className="text-white/75">yedeğin veya tabanın
-        gerisine düşerse</strong> geri-alma tek satır: <code>touche_v4: false</code>.
+        Canlı teknik oy <strong className="text-white/75">zemin motorundan</strong> gelir; v4 31
+        Ekim 2026&apos;dan beri gölgede. Her yön çağrısı fiyatla deftere yazılır, ufuk dolunca
+        gerçekleşen hareketle puanlanır. Bir oy ancak <strong className="text-white/75">piyasa
+        yönünü (hep yukarı / hep aşağı) ve plaseboyu</strong> geçerse bilgi taşır. v4&apos;ü canlıya
+        almak owner kararı.
       </p>
 
       {hasData ? (
@@ -116,13 +121,13 @@ export function TfScoringRacePanel() {
           <div className="mb-2 flex items-center justify-between gap-2 text-[10px] uppercase tracking-wide text-white/40">
             <span>çözülen: {d?.resolved}</span>
             <span>
-              yedeği:{" "}
-              <span className={d?.beats_backup ? "text-signal-up" : "text-white/45"}>{flag(d?.beats_backup)}</span>
+              v4 canlıyı:{" "}
+              <span className={d?.beats_live ? "text-signal-up" : "text-white/45"}>{flag(d?.beats_live)}</span>
             </span>
             <span>
-              tabanı:{" "}
-              <span className={d?.beats_baseline ? "text-signal-up" : "text-white/45"}>
-                {flag(d?.beats_baseline)}
+              canlı piyasayı:{" "}
+              <span className={d?.beats_market?.live ? "text-signal-up" : "text-white/45"}>
+                {flag(d?.beats_market?.live)}
               </span>
             </span>
           </div>
@@ -134,8 +139,11 @@ export function TfScoringRacePanel() {
             )}
           </div>
           <p className="mt-2 text-[10px] leading-4 text-white/35">
-            v4 ortalama yön-getirisi {fmtPct(v4Avg)} · isabetin şans olmadığı Wilson %95 alt
-            sınırıyla izlenir · otomatik aksiyon yok, karar owner&apos;ın.
+            Aynı satırlarda (canlı oy 30 Ekim&apos;den beri ölçülüyor): canlı {fmtRate(same.live?.hit_rate)},
+            v4 {fmtRate(same.v4?.hit_rate)}, hep aşağı {fmtRate(same.always_down?.hit_rate)}, plasebo{" "}
+            {fmtRate(same.placebo?.hit_rate)} · v4 eksi canlı isabet farkı gün kümeli %95:{" "}
+            {ci ? `${(ci[0] * 100).toFixed(1)} ile ${(ci[1] * 100).toFixed(1)} puan` : "—"} · otomatik
+            aksiyon yok, karar owner&apos;ın.
           </p>
         </>
       ) : (
