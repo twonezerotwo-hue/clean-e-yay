@@ -139,25 +139,9 @@ def _force_pass(monkeypatch):
     return dec, snap, regime
 
 
-def test_self_conflict_guard_off_allows_but_observes(fresh_env, monkeypatch) -> None:
-    dec, snap, regime = _force_pass(monkeypatch)
-    from packages.risk.engine import RiskDecision
-    # guard default KAPALI — aynı sembolde zıt yön açık olsa bile aday geçer.
-    monkeypatch.setattr(dec, "_self_conflict_cfg", lambda: {"enabled": False})
-    hold_risk = RiskDecision(action="HOLD", reason="ok", evidence=[])
-    short_pos = _pos(fresh_env, symbol="BTCUSD", side="short", size_usd=5_000, timeframe="4h")
-    d = dec.decide_for_symbol(
-        "BTCUSD", snap, regime, hold_risk, open_positions=[short_pos], equity_usd=100_000
-    )
-    assert d.action == "open_long"  # davranış değişmez
-    assert d.self_conflict_report.get("active") is False
-    assert d.self_conflict_report.get("open_opposite_side") == "short"
-
-
 def test_self_conflict_guard_on_blocks(fresh_env, monkeypatch) -> None:
     dec, snap, regime = _force_pass(monkeypatch)
     from packages.risk.engine import RiskDecision
-    monkeypatch.setattr(dec, "_self_conflict_cfg", lambda: {"enabled": True})
     hold_risk = RiskDecision(action="HOLD", reason="ok", evidence=[])
     short_pos = _pos(fresh_env, symbol="BTCUSD", side="short", size_usd=5_000, timeframe="4h")
     d = dec.decide_for_symbol(
@@ -172,10 +156,9 @@ def test_self_conflict_guard_same_side_no_block(fresh_env, monkeypatch) -> None:
     """Aynı yön (long üstüne long) self-conflict DEĞİL — guard tetiklenmez."""
     dec, snap, regime = _force_pass(monkeypatch)
     from packages.risk.engine import RiskDecision
-    monkeypatch.setattr(dec, "_self_conflict_cfg", lambda: {"enabled": True})
     # Concentration guard'ı izole et: aynı-yön yığınını O bloklar (kendi testinde);
     # burada YALNIZ self_conflict'in aynı-yönde tetiklenmediğini doğruluyoruz.
-    monkeypatch.setattr(dec, "_concentration_cfg", lambda: {"enabled": False})
+    monkeypatch.setattr(dec, "_concentration_cfg", lambda: {"max_same_dir_legs": 99, "max_symbol_pct": 0})
     hold_risk = RiskDecision(action="HOLD", reason="ok", evidence=[])
     long_pos = _pos(fresh_env, symbol="BTCUSD", side="long", size_usd=5_000, timeframe="4h")
     d = dec.decide_for_symbol(

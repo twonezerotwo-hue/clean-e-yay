@@ -220,16 +220,13 @@ class TechnicalScoreOverview(BaseModel):
     # into resistance), >1 mild confirm. None when momentum/evidence insufficient.
     location_gate_multiplier: float | None = None
     # Faz 2 chop guard — momentum yönü gerçek trend yokken (ADX düşük) ne kadar
-    # söndü/sönerdi (gözlem; <1.0 = chop sönümü). enabled OFF iken de dolu (shadow);
-    # None = chop değil / adx yok. Öğrenme katmanı bunu İZLEMEZ — manuel tespit alanı.
+    # söndü (<1.0 = chop sönümü); None = chop değil / adx yok.
     chop_guard_multiplier: float | None = None
     # Faz 3a exhaustion guard — momentum climax'ı (aynı yönde tükenme) kovalarken ne
-    # kadar söndü/sönerdi (gözlem; <1.0). enabled OFF iken de dolu (shadow); None =
-    # kovalama yok / veri yok. Manuel tespit alanı (öğrenme katmanı izlemez).
+    # kadar söndü (<1.0); None = kovalama yok / veri yok.
     exhaustion_guard_multiplier: float | None = None
-    # Faz 3b reversion — uç tükenme + reversal teyidi varsa yönün ÇEVRİLECEĞİ skor
-    # (gözlem; >50 long-reversion, <50 short-reversion). enabled OFF iken de dolu
-    # (shadow); None = reversion setup'ı yok. Risk-yaratır → owner enable kararı.
+    # Faz 3b reversion — uç tükenme + reversal teyidi varsa yönün çevrildiği skor
+    # (>50 long-reversion, <50 short-reversion); None = reversion setup'ı yok.
     reversion_score: float | None = None
     # Faz 4 — continuation/reversion model anahtarı: TREND | RANGE | TRANSITION |
     # UNKNOWN (adx + volatility_regime'den). TREND = momentum modeli; RANGE = mean-

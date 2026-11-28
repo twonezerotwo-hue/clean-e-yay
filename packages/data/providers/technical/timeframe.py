@@ -80,20 +80,18 @@ class TechnicalConfig:
     tilt_confirm_gain: float = 0.15   # max conviction *1.15 when evidence agrees
     tilt_penalty_gain: float = 0.40   # max conviction *0.60 when evidence conflicts
     # Faz 2 — chop guard: ADX düşükse (gerçek trend yok) momentum YÖNÜNÜ nötre çek.
-    # enabled=False → HİÇ etki yok (mevcut skor birebir). Trendde (adx≥floor) etkisiz;
-    # yalnız chop'ta (adx<floor) skor mesafesini 50'ye doğru kısar — asla yön çevirmez.
-    chop_guard_enabled: bool = False
+    # Trendde (adx≥floor) etkisiz; yalnız chop'ta (adx<floor) skor mesafesini 50'ye
+    # doğru kısar — asla yön çevirmez. Üç koruma (chop, exhaustion, reversion) 29 Kasım
+    # 2026'ya dek owner bayrağıydı; iki ortamda da Haziran'dan beri açıktı.
     chop_adx_floor: float = 20.0      # adx bunun altı = chop sayılır
     chop_min_mult: float = 0.5        # tam chop'ta (adx→0) momentum mesafesi ×bu
     # Faz 3a — exhaustion guard: momentum tükenmenin AYNI yönüne (climax) kovalıyorsa
-    # sönümle. enabled=False → etki yok. Yön ASLA çevrilmez, size ASLA artmaz.
-    exhaustion_guard_enabled: bool = False
+    # sönümle. Yön ASLA çevrilmez, size ASLA artmaz.
     exh_high: float = 70.0            # ≥ bu = upside tükenmesi (long kovalama riski)
     exh_low: float = 30.0             # ≤ bu = downside tükenmesi (short kovalama riski)
     exh_min_mult: float = 0.5         # uçta (0/100) momentum mesafesi ×bu
     # Faz 3b — reversion (mean-reversion): uç tükenme + reversal teyidi → yönü ÇEVİR.
-    # RİSK-YARATIR → default KAPALI. Yalnız reversal.bias teyit ederse tetiklenir.
-    reversion_enabled: bool = False
+    # Yalnız reversal.bias teyit ederse ve rejim TREND değilse tetiklenir.
     exh_rev_low: float = 20.0         # ≤ bu = güçlü downside tükenmesi (long reversal)
     exh_rev_high: float = 80.0        # ≥ bu = güçlü upside tükenmesi (short reversal)
     rev_magnitude: float = 25.0       # çevrilen skor 50±bu (consensus seyrelmesini aşmak için güçlü)
@@ -139,14 +137,11 @@ def load_config() -> TechnicalConfig:
         },
         tilt_confirm_gain=float(tlt.get("confirm_gain", 0.15)),
         tilt_penalty_gain=float(tlt.get("penalty_gain", 0.40)),
-        chop_guard_enabled=bool(tq.get("enabled", False)),
         chop_adx_floor=float(tq.get("adx_chop_floor", 20.0)),
         chop_min_mult=float(tq.get("chop_min_mult", 0.5)),
-        exhaustion_guard_enabled=bool(eg.get("enabled", False)),
         exh_high=float(eg.get("exh_high", 70.0)),
         exh_low=float(eg.get("exh_low", 30.0)),
         exh_min_mult=float(eg.get("exh_min_mult", 0.5)),
-        reversion_enabled=bool(rv.get("enabled", False)),
         exh_rev_low=float(rv.get("exh_rev_low", 20.0)),
         exh_rev_high=float(rv.get("exh_rev_high", 80.0)),
         rev_magnitude=float(rv.get("rev_magnitude", 25.0)),
@@ -361,24 +356,19 @@ def _direction_score(
 
     final = 50.0 + (core - 50.0) * mult
 
-    # Faz 2 — chop guard. Çarpan HER ZAMAN hesaplanır (shadow gözlem) ama yalnız
-    # enabled iken final'a uygulanır. Böylece flag KAPALIYKEN bile "chop'ta skor ne
-    # kadar sönerdi" diag'a yazılır → öğrenme katmanı yön-motorunu İZLEMEDİĞİ için
-    # tek manuel tespit sinyali budur. Trendde (adx≥floor) çarpan 1.0 (dokunmaz);
-    # yön ASLA çevrilmez (yalnız sönümler).
+    # Faz 2 — chop guard. Trendde (adx≥floor) çarpan 1.0 (dokunmaz); yön ASLA
+    # çevrilmez (yalnız sönümler).
     if adx_v is not None and cfg.chop_adx_floor > 0:
         ratio = _clamp(adx_v / cfg.chop_adx_floor, 0.0, 1.0)
         chop_mult = cfg.chop_min_mult + (1.0 - cfg.chop_min_mult) * ratio
         if chop_mult < 1.0:
-            diag["chop_mult_shadow"] = round(chop_mult, 3)  # her zaman (gözlem)
-            if cfg.chop_guard_enabled:
-                diag["chop_mult"] = round(chop_mult, 3)      # uygulandı
-                final = 50.0 + (final - 50.0) * chop_mult
+            diag["chop_mult"] = round(chop_mult, 3)
+            final = 50.0 + (final - 50.0) * chop_mult
 
     # Faz 3a — exhaustion guard: momentum tükenmenin AYNI yönüne (climax'ı) kovalıyorsa
     # sönümle. exhaustion>50 = upside tükenmesi (yukarı kovalama riski), <50 = downside
     # tükenmesi (aşağı kovalama riski). Momentum ters yöndeyse (reversal'ı sürüyorsa)
-    # DOKUNMAZ. Çarpan her zaman hesaplanır (shadow); yalnız enabled iken uygulanır.
+    # DOKUNMAZ.
     if exhaustion_score is not None:
         dir_lean = final - 50.0
         exh_mult = 1.0
@@ -389,15 +379,12 @@ def _direction_score(
             t = _clamp((cfg.exh_low - exhaustion_score) / cfg.exh_low, 0.0, 1.0)
             exh_mult = 1.0 - (1.0 - cfg.exh_min_mult) * t
         if exh_mult < 1.0:
-            diag["exh_mult_shadow"] = round(exh_mult, 3)
-            if cfg.exhaustion_guard_enabled:
-                diag["exh_mult"] = round(exh_mult, 3)
-                final = 50.0 + (final - 50.0) * exh_mult
+            diag["exh_mult"] = round(exh_mult, 3)
+            final = 50.0 + (final - 50.0) * exh_mult
 
     # Faz 3b — reversion (mean-reversion): momentum UÇTA tükenmiş + reversal teyidi
     # TERS yönü işaret ediyorsa yönü ÇEVİR (oversold+bullish reversal → LONG;
-    # overbought+bearish reversal → SHORT). RİSK-YARATIR (counter-trend) → default
-    # KAPALI + shadow; yalnız enabled iken uygulanır. Touche modül skorudur, consensus
+    # overbought+bearish reversal → SHORT). Touche modül skorudur, consensus
     # ağırlığında seyrelir → magnitude güçlü tutulur (diğer modüller sert karşı çıkmadıkça
     # geçer). Reversal teyidi ŞART (yalnız exhaustion yetmez).
     rev_bias = reversal.bias if reversal is not None else "NEUTRAL"
@@ -413,10 +400,8 @@ def _direction_score(
             rev_dir = -1.0    # upside tükenmesi + bearish reversal → SHORT
         if rev_dir != 0.0:
             rev_score = _clamp(50.0 + rev_dir * cfg.rev_magnitude, 0.0, 100.0)
-            diag["reversion_shadow"] = round(rev_score, 2)
-            if cfg.reversion_enabled:
-                diag["reversion"] = round(rev_score, 2)
-                final = rev_score
+            diag["reversion"] = round(rev_score, 2)
+            final = rev_score
 
     return _clamp(final, 0.0, 100.0), diag
 
@@ -819,18 +804,15 @@ def build_timeframe_result(
         gm = dir_diag.get("gate_mult")
         if gm is not None and abs(gm - 1.0) >= 0.01:
             evidence.append(f"location_gate=×{gm}")
-        cm = dir_diag.get("chop_mult_shadow")
+        cm = dir_diag.get("chop_mult")
         if cm is not None:
-            applied = "chop_guard" if cfg.chop_guard_enabled else "chop_guard_shadow"
-            evidence.append(f"{applied}=×{cm}")
-        em = dir_diag.get("exh_mult_shadow")
+            evidence.append(f"chop_guard=×{cm}")
+        em = dir_diag.get("exh_mult")
         if em is not None:
-            applied = "exhaustion_guard" if cfg.exhaustion_guard_enabled else "exhaustion_guard_shadow"
-            evidence.append(f"{applied}=×{em}")
-        rv = dir_diag.get("reversion_shadow")
+            evidence.append(f"exhaustion_guard=×{em}")
+        rv = dir_diag.get("reversion")
         if rv is not None:
-            applied = "reversion" if cfg.reversion_enabled else "reversion_shadow"
-            evidence.append(f"{applied}→{rv}")
+            evidence.append(f"reversion→{rv}")
     else:
         evidence.append("direction_unavailable_insufficient_data")
     if trend.label != "UNKNOWN":
@@ -870,9 +852,9 @@ def build_timeframe_result(
             direction_score=round(direction, 2) if direction is not None else None,
             strength_score=round(strength, 2) if strength is not None else None,
             location_gate_multiplier=dir_diag.get("gate_mult"),
-            chop_guard_multiplier=dir_diag.get("chop_mult_shadow"),
-            exhaustion_guard_multiplier=dir_diag.get("exh_mult_shadow"),
-            reversion_score=dir_diag.get("reversion_shadow"),
+            chop_guard_multiplier=dir_diag.get("chop_mult"),
+            exhaustion_guard_multiplier=dir_diag.get("exh_mult"),
+            reversion_score=dir_diag.get("reversion"),
             market_regime=market_regime,
         ),
         key_levels=key_levels,

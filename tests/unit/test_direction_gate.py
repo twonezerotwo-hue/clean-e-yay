@@ -98,23 +98,7 @@ def test_short_side_symmetry():
 
 # ── Faz 2: chop guard (trend kalitesi) ────────────────────────────────────────
 
-_CHOP_ON = tf.TechnicalConfig(chop_guard_enabled=True)    # floor 20, min_mult 0.5
-_CHOP_OFF = tf.TechnicalConfig(chop_guard_enabled=False)  # explicit OFF (global config'ten bağımsız)
-
-
-def test_chop_guard_off_is_passthrough():
-    # Explicit OFF cfg: düşük ADX bile final skoru DEĞİŞTİRMEZ (global flag ne olursa olsun).
-    s, _ = tf._direction_score(_RSI, _MACD, _EMA, adx_v=5.0, cfg=_CHOP_OFF)
-    assert s == tf._momentum_score(_RSI, _MACD, _EMA)
-
-
-def test_chop_guard_shadow_logged_even_when_off():
-    # Flag KAPALI olsa da chop'ta "ne olurdu" gözlem değeri diag'a yazılır
-    # (öğrenme katmanı yön-motorunu izlemez → manuel tespit sinyali).
-    s, diag = tf._direction_score(_RSI, _MACD, _EMA, adx_v=5.0, cfg=_CHOP_OFF)
-    assert s == tf._momentum_score(_RSI, _MACD, _EMA)   # final DEĞİŞMEDİ
-    assert "chop_mult_shadow" in diag                   # ama gözlem kaydedildi
-    assert "chop_mult" not in diag                      # uygulanmadı
+_CHOP_ON = tf.TechnicalConfig()    # floor 20, min_mult 0.5
 
 
 def test_chop_guard_dampens_in_chop():
@@ -143,7 +127,7 @@ def test_chop_guard_never_flips_side():
 
 # ── Faz 3a: exhaustion guard (climax kovalama) ────────────────────────────────
 
-_EXH_ON = tf.TechnicalConfig(exhaustion_guard_enabled=True)   # high 70, low 30, min_mult 0.5
+_EXH_ON = tf.TechnicalConfig()   # high 70, low 30, min_mult 0.5
 
 
 def test_exhaustion_dampens_chasing_top():
@@ -167,14 +151,7 @@ def test_exhaustion_no_dampen_when_riding_reversal():
     # reversal'ı sürüyor, kovalamıyor → DOKUNMAZ.
     pure = tf._momentum_score(_RSI, _MACD, _EMA)
     s, diag = tf._direction_score(_RSI, _MACD, _EMA, exhaustion_score=10.0, cfg=_EXH_ON)
-    assert s == pure and "exh_mult_shadow" not in diag
-
-
-def test_exhaustion_shadow_when_off():
-    # OFF cfg + tepeyi kovalama → gözlem yazılır ama final DEĞİŞMEZ.
-    s, diag = tf._direction_score(_RSI, _MACD, _EMA, exhaustion_score=90.0, cfg=_CHOP_OFF)
-    assert s == tf._momentum_score(_RSI, _MACD, _EMA)
-    assert "exh_mult_shadow" in diag and "exh_mult" not in diag
+    assert s == pure and "exh_mult" not in diag
 
 
 def test_exhaustion_never_flips_side():
@@ -185,7 +162,7 @@ def test_exhaustion_never_flips_side():
 
 # ── Faz 3b: reversion (mean-reversion — uçta yönü ÇEVİR) ──────────────────────
 
-_REV_ON = tf.TechnicalConfig(reversion_enabled=True)   # rev_low 20, rev_high 80, mag 25
+_REV_ON = tf.TechnicalConfig()   # rev_low 20, rev_high 80, mag 25
 
 
 def test_reversion_long_on_oversold_with_bullish_reversal():
@@ -213,17 +190,7 @@ def test_reversion_requires_reversal_confirmation():
         30.0, 0.0, "bearish", exhaustion_score=10.0,
         reversal=TechnicalReversalSignals(bias="NEUTRAL"), cfg=_REV_ON,
     )
-    assert s < 50.0 and "reversion_shadow" not in diag  # bearish kaldı
-
-
-def test_reversion_shadow_when_off():
-    # OFF cfg: reversion_score gözlem yazılır ama final ÇEVRİLMEZ.
-    s, diag = tf._direction_score(
-        30.0, 0.0, "bearish", exhaustion_score=10.0,
-        reversal=TechnicalReversalSignals(bias="BULLISH"), cfg=_CHOP_OFF,
-    )
-    assert s < 50.0  # hâlâ bearish (çevrilmedi)
-    assert "reversion_shadow" in diag and "reversion" not in diag
+    assert s < 50.0 and "reversion" not in diag  # bearish kaldı
 
 
 def test_reversion_skipped_when_momentum_already_aligned():
@@ -233,7 +200,7 @@ def test_reversion_skipped_when_momentum_already_aligned():
         70.0, 0.0, "bullish", exhaustion_score=10.0,
         reversal=TechnicalReversalSignals(bias="BULLISH"), cfg=_REV_ON,
     )
-    assert s > 50.0 and "reversion_shadow" not in diag
+    assert s > 50.0 and "reversion" not in diag
 
 
 # ── Faz 4: trend/range market_regime (model anahtarı) ─────────────────────────
@@ -258,7 +225,7 @@ def test_reversion_suppressed_in_trend_regime():
         reversal=TechnicalReversalSignals(bias="BULLISH"),
         market_regime="TREND", cfg=_REV_ON,
     )
-    assert s < 50.0 and "reversion_shadow" not in diag  # bastırıldı
+    assert s < 50.0 and "reversion" not in diag  # bastırıldı
 
 
 def test_reversion_allowed_in_range_regime():

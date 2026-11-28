@@ -77,14 +77,12 @@ class TradeDecision:
     fingerprint: str | None = None
     mistake_verdict: dict = field(default_factory=dict)
     cluster_report: dict = field(default_factory=dict)
-    # Açık-kitap self-conflict guard (shadow-first). Aday aynı sembolde zaten açık
-    # ZIT yöne giriyorsa burada işaretlenir; book_audit.self_conflict_guard.enabled
-    # iken bloklanır, kapalıyken yalnız gözlem (active=False). Boş = çakışma yok.
+    # Açık-kitap self-conflict guard. Aday aynı sembolde zaten açık ZIT yöne
+    # giriyorsa burada işaretlenir ve bloklanır. Boş = çakışma yok.
     self_conflict_report: dict = field(default_factory=dict)
-    # Concentration guard (shadow-first). Aday aynı sembolde zaten açık AYNI yöne yeni
-    # leg ekliyorsa (tek sinyalin TF'lere kopyası) burada işaretlenir; book_audit.
-    # concentration_guard.enabled iken yığın sınırı aşılırsa bloklanır, kapalıyken
-    # yalnız gözlem (active=False). Boş = aynı-yön açık leg yok.
+    # Concentration guard. Aday aynı sembolde zaten açık AYNI yöne yeni leg ekliyorsa
+    # (tek sinyalin TF'lere kopyası) burada işaretlenir; yığın sınırı aşılırsa
+    # bloklanır. Boş = aynı-yön açık leg yok.
     concentration_report: dict = field(default_factory=dict)
     # v2.7 D2 — kripto türev riski (yalnızca kısıtlayıcı; crypto sembolleri).
     derivatives_report: dict = field(default_factory=dict)
@@ -274,18 +272,11 @@ def _kelly_cfg() -> dict:
     return load_thresholds().get("kelly_sizing") or {}
 
 
-def _self_conflict_cfg() -> dict:
-    """Açık-kitap self-conflict guard config (monkeypatch-seam). Aynı sembolde
-    zaten açık ZIT yöne yeni aday girişini engeller. enabled default False
-    (shadow-first); kapalıyken yalnız gözlem işaretlenir, davranış değişmez."""
-    return (load_thresholds().get("book_audit") or {}).get("self_conflict_guard") or {}
-
-
 def _concentration_cfg() -> dict:
     """Aynı-sembol aynı-yön yığın (concentration) guard config (monkeypatch-seam).
     Aday aynı sembolde zaten açık AYNI yöne yeni leg ekliyorsa (DODO 1h+4h gibi tek
-    sinyalin TF'lere kopyalanması → riski 2x) yığını sınırlar. enabled default False
-    (shadow-first); kapalıyken yalnız gözlem işaretlenir, davranış değişmez."""
+    sinyalin TF'lere kopyalanması → riski 2x) yığını sınırlar (29 Kasım 2026'ya dek
+    owner bayrağıydı; 1 Temmuz'dan beri açıktı)."""
     return (load_thresholds().get("book_audit") or {}).get("concentration_guard") or {}
 
 
@@ -323,11 +314,11 @@ def _veto_universe() -> list[str]:
 def _concentration_report(
     symbol: str, cand_side: str, open_positions, equity_usd: float, cfg: dict
 ) -> dict:
-    """Aday aynı-sembol aynı-yön açık leg'leri değerlendir (shadow — her zaman hesaplanır).
+    """Aday aynı-sembol aynı-yön açık leg'leri değerlendir.
 
     Boş dict = aynı-yön açık leg yok (yığın riski yok). Aksi halde yığın raporu:
     leg sayısı ≥ max_same_dir_legs VEYA exposure/equity ≥ max_symbol_pct → breach.
-    `active` yalnız enabled iken True; blok kararı çağırana bırakılır."""
+    Blok kararı çağırana bırakılır."""
     legs = [
         p for p in (open_positions or [])
         if p.symbol == symbol and p.side == cand_side
@@ -341,7 +332,7 @@ def _concentration_report(
     breach_count = len(legs) >= max_legs
     breach_pct = max_pct > 0 and exposure_pct >= max_pct
     return {
-        "active": bool(cfg.get("enabled", False)),
+        "active": True,
         "symbol": symbol,
         "candidate_side": cand_side,
         "open_same_dir_count": len(legs),
@@ -670,49 +661,44 @@ def _decide_core(
     size *= min(1.0, verdict.size_factor)
     size = _bounded_size(size)
 
-    # ----- Açık-kitap self-conflict guard (shadow-first) -----
+    # ----- Açık-kitap self-conflict guard -----
     # Aday aynı sembolde zaten açık ZIT yöne giriyorsa (BRENT short varken long)
     # bu kendine-karşı pozisyondur — biri kesin yanlış, ikisi birbirini hedge eder.
     # correlation.cluster_exposure bunu "hedge" sayıp İZİN VERİYOR; bu guard kapatır.
-    # Shadow-her-zaman-hesaplanır; yalnız enabled iken bloklar (mimari kural: yön/
-    # yapı katmanı öğrenme otomasyonunca izlenmediği için flag-default-OFF + ölç).
     cand_side = "long" if action == "open_long" else "short"
     opposite_side = "short" if cand_side == "long" else "long"
     conflict_legs = [
         p for p in (open_positions or [])
         if p.symbol == symbol and p.side == opposite_side
     ]
+    self_conflict_report: dict = {}
     if conflict_legs:
-        sc_enabled = bool(_self_conflict_cfg().get("enabled", False))
         self_conflict_report = {
-            "active": sc_enabled,
+            "active": True,
             "symbol": symbol,
             "candidate_side": cand_side,
             "open_opposite_side": opposite_side,
             "open_opposite_count": len(conflict_legs),
             "open_opposite_usd": round(sum(float(p.size_usd) for p in conflict_legs), 2),
         }
-        if sc_enabled:
-            return _hold(
-                reason=f"self_conflict: {symbol} üzerinde zaten {len(conflict_legs)} "
-                    f"{opposite_side.upper()} açık — zıt yön ({cand_side.upper()}) engellendi",
-                mistake_verdict=_verdict_to_dict(verdict),
-                self_conflict_report=self_conflict_report,
-                blocked_by=["self_conflict_guard"],
-            )
-    else:
-        self_conflict_report = {}
+        return _hold(
+            reason=f"self_conflict: {symbol} üzerinde zaten {len(conflict_legs)} "
+                f"{opposite_side.upper()} açık — zıt yön ({cand_side.upper()}) engellendi",
+            mistake_verdict=_verdict_to_dict(verdict),
+            self_conflict_report=self_conflict_report,
+            blocked_by=["self_conflict_guard"],
+        )
 
-    # ----- Concentration guard (shadow-first) — aynı-sembol aynı-yön yığını -----
+    # ----- Concentration guard — aynı-sembol aynı-yön yığını -----
     # Aday aynı sembolde zaten açık AYNI yöne yeni leg ekliyorsa (DODO 1h+4h gibi tek
     # sinyalin TF'lere kopyalanması) bu tek market olayına 2x maruz kalmaktır. G4
     # correlation cluster equity'nin %30'unda tetikler (tek sembol için çok gevşek —
     # DODO 2 leg = equity'nin %9'u, G4 hiç görmedi); bu guard tek-sembol yığınına sıkı
-    # sınır koyar. Shadow-her-zaman-hesaplanır; yalnız enabled + breach iken bloklar.
+    # sınır koyar; breach iken bloklar.
     concentration_report = _concentration_report(
         symbol, cand_side, open_positions, equity_usd, _concentration_cfg()
     )
-    if concentration_report.get("active") and concentration_report.get("breach"):
+    if concentration_report.get("breach"):
         return _hold(
             reason=f"concentration: {symbol} üzerinde zaten "
                 f"{concentration_report['open_same_dir_count']} {cand_side.upper()} açık "

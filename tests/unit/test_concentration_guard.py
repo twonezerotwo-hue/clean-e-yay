@@ -1,4 +1,4 @@
-"""Concentration guard (shadow-first) — aynı-sembol aynı-yön yığın sınırı testleri.
+"""Concentration guard — aynı-sembol aynı-yön yığın sınırı testleri.
 
 Kök neden: DODO 1h+4h gibi TEK sinyalin TF'lere kopyalanması tek market olayına 2x
 maruz kalmaktır (canlıda −692 kayıp). G4 correlation cluster equity'nin %30'unda
@@ -6,8 +6,7 @@ tetikler → DODO 2 leg = equity'nin %9'u, G4 hiç görmedi. Bu guard tek-sembol
 sıkı sınır koyar.
 
 - Pür değerlendirici (`_concentration_report`): leg-sayısı VE exposure-oranı breach.
-- Aktif guard: flag KAPALI iken aday geçer (yalnız gözlem, active=False);
-  flag AÇIK + breach iken aynı-yön yeni leg bloklanır.
+- Aktif guard: breach iken aynı-yön yeni leg bloklanır.
 """
 from __future__ import annotations
 
@@ -98,21 +97,6 @@ def _force_pass(monkeypatch):
     )
     monkeypatch.setattr(dec, "build_consensus", lambda *a, **kw: fake)
     return dec, snap, regime
-
-
-def test_guard_off_allows_but_observes(fresh_env, monkeypatch) -> None:
-    dec, snap, regime = _force_pass(monkeypatch)
-    from packages.risk.engine import RiskDecision
-    monkeypatch.setattr(dec, "_concentration_cfg", lambda: {"enabled": False, "max_same_dir_legs": 1})
-    hold_risk = RiskDecision(action="HOLD", reason="ok", evidence=[])
-    # aynı sembolde zaten AYNI yön (long) açık — flag KAPALI → aday yine de geçer
-    long_pos = _pos(fresh_env, symbol="BTCUSD", side="long", size_usd=5_000, timeframe="4h")
-    d = dec.decide_for_symbol(
-        "BTCUSD", snap, regime, hold_risk, open_positions=[long_pos], equity_usd=100_000
-    )
-    assert d.action == "open_long"  # davranış değişmez
-    assert d.concentration_report.get("active") is False
-    assert d.concentration_report.get("open_same_dir_count") == 1
 
 
 def test_guard_on_blocks_same_dir_stack(fresh_env, monkeypatch) -> None:
