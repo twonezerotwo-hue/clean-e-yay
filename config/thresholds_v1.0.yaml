@@ -836,36 +836,11 @@ technical:
   htf_alignment:
     min_mult: 0.6       # tam karşıtlıkta (üst TF |lean|=50) mesafe ×0.6
 
-  # T-2 — Elliott × Fib confluence (owner onayı 2026-07-02, kodlama; aktivasyon ayrı).
-  # GEÇERLİ Elliott sayımlarının (hard-rule geçmiş, confidence≥min_confidence)
-  # kural-türevi seviyeleri (invalidation + hedef bölge orta noktası) confluence
-  # bölgelerine "elliott" bileşeni olarak girer (yalnız 4h/1d — fib ile aynı
-  # semantik). Fib + Elliott aynı bölgeye düşerse konum kanadında bölge daha ağır
-  # tartılır (0.6→0.8); kapı tavanı (+%15) DEĞİŞMEZ — Elliott asla tek başına yön
-  # üretemez/şişiremez. enabled=false → bölgeler bayt-aynı; elliott'lu bölge
-  # farkı evidence'a shadow satırı olarak yazılır.
+  # T-2/T-3/T-4 (28 Kasım 2026): Elliott × Fib confluence, S/R gücü ve kilit seviyede mum
+  # teyidi her zaman uygulanır (2 Ekim'den beri iki ortamda açıktı; ölçüm: 1055 işlemde
+  # etki ~0, zararsız). Elliott sayımının bölgeye girmesi için güven tabanı:
   elliott_confluence:
-    enabled: true   # 2026-10-02 owner kararı (ölçüm: 1055 işlemde etki ~0, zararsız)
     min_confidence: 60.0   # hard-rule geçen sayımların tabanı (60 = kurallar tamam)
-
-  # T-3 — Destek/direnç gücü (owner onayı 2026-07-02, kodlama; aktivasyon ayrı).
-  # Seviye "var/yok" ikiliği yerine dokunma sayısı tartılır: pivot geçmişinde
-  # seviyeye (ATR toleransında) kaç kez dokunulmuş. enabled=false → konum kanadı
-  # bayt-aynı (0.6 sabit); dokunma sayıları evidence'a her zaman yazılır (gözlem).
-  # Açıkken: 1 dokunuş 0.5, 2 dokunuş 0.6, 3+ dokunuş 0.7 (+elliott confluence
-  # ile birlikte tavan 0.9) — çok test edilmiş seviye daha güvenilir kanıt.
-  sr_strength:
-    enabled: true   # 2026-10-02 owner kararı (ölçüm: 1055 işlemde etki ~0, zararsız)
-
-  # T-4 — Kilit seviyede mum teyidi (owner onayı 2026-07-02, kodlama; aktivasyon ayrı).
-  # Pin bar (hammer/shooting star) + engulfing tespiti (yalnız KAPANMIŞ barlar,
-  # min 3 bar). YALNIZ fiyat bir confluence bölgesine değmişken sayılır — genel
-  # mum taraması gürültü, kilit seviyedeki dönüş mumu kanıttır. Kapının formasyon
-  # kanadına (pattern %25) ek bileşen olarak girer; yön üretmez, momentumla
-  # uyum/çelişki tartar. enabled=false → skor bayt-aynı; tespit evidence'a her
-  # zaman yazılır (gözlem).
-  candle_confirm:
-    enabled: true   # 2026-10-02 owner kararı (ölçüm: 1055 işlemde etki ~0, zararsız)
 
 # T2 — AgentDecision (deterministic). ConsensusSnapshot + RiskGate aksiyonu →
 # tek yüksek-seviye aksiyon + entry_timeframe. EVIDENCE→aksiyon köprüsü; trade

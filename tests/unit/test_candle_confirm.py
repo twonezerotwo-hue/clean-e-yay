@@ -67,29 +67,22 @@ def test_doji_prev_cannot_be_engulfed():
     assert sig is None or sig.name != "bullish_engulfing"
 
 
-def test_direction_score_flag_off_ignores_candle():
-    cfg_off = tf.TechnicalConfig()
-    s_with, _ = tf._direction_score(70.0, 0.0, "bullish", cfg=cfg_off, candle_bias="BULLISH")
-    s_without, _ = tf._direction_score(70.0, 0.0, "bullish", cfg=cfg_off)
-    assert s_with == s_without
-
-
-def test_direction_score_flag_on_aligned_candle_confirms():
-    cfg_on = tf.TechnicalConfig(candle_confirm_enabled=True)
+def test_direction_score_aligned_candle_confirms():
+    cfg_on = tf.TechnicalConfig()
     s_with, _ = tf._direction_score(70.0, 0.0, "bullish", cfg=cfg_on, candle_bias="BULLISH")
     s_without, _ = tf._direction_score(70.0, 0.0, "bullish", cfg=cfg_on)
     assert s_with > s_without
 
 
-def test_direction_score_flag_on_opposing_candle_penalizes():
+def test_direction_score_opposing_candle_penalizes():
     # Long momentum + kilit seviyede shooting star → güven kesilir (yön çevrilmez).
-    cfg_on = tf.TechnicalConfig(candle_confirm_enabled=True)
+    cfg_on = tf.TechnicalConfig()
     s_opposed, _ = tf._direction_score(70.0, 0.0, "bullish", cfg=cfg_on, candle_bias="BEARISH")
     s_plain, _ = tf._direction_score(70.0, 0.0, "bullish", cfg=cfg_on)
     assert 50.0 < s_opposed < s_plain
 
 
 def test_candle_never_fabricates_direction():
-    cfg_on = tf.TechnicalConfig(candle_confirm_enabled=True)
+    cfg_on = tf.TechnicalConfig()
     s, _ = tf._direction_score(50.0, 0.0, "mixed", cfg=cfg_on, candle_bias="BULLISH")
     assert s == 50.0

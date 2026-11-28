@@ -65,45 +65,29 @@ def _zone(comps, kind="support", price=99.5):
     return TechnicalConfluenceZone(price=price, kind=kind, components=comps)
 
 
-def test_side_weight_flags_off_is_fixed_06():
-    z = [_zone(["swing_support", "fib_0.618", "elliott_invalidation"])]
-    assert tf._zone_side_weight("support", z) == 0.6
-
-
 def test_side_weight_elliott_plus_fib_boosts_to_08():
     z = [_zone(["swing_support", "fib_0.618", "elliott_invalidation"])]
-    assert tf._zone_side_weight("support", z, elliott_boost_on=True) == 0.8
+    assert tf._zone_side_weight("support", z) == 0.8
 
 
 def test_side_weight_elliott_without_fib_no_boost():
     # Elliott var ama fib yok — "iki bağımsız yöntem aynı seviyede" şartı yok.
     z = [_zone(["swing_support", "elliott_invalidation"])]
-    assert tf._zone_side_weight("support", z, elliott_boost_on=True) == 0.6
+    assert tf._zone_side_weight("support", z) == 0.6
 
 
 def test_side_weight_cap_09_with_sr_strength():
     z = [_zone(["swing_support", "fib_0.618", "elliott_invalidation"])]
     w = tf._zone_side_weight(
-        "support", z, sr_touches={"support": 4}, sr_strength_on=True, elliott_boost_on=True
+        "support", z, sr_touches={"support": 4}
     )
     assert w == 0.9  # 0.6 + 0.1 (3+ dokunuş) + 0.2 (fib+elliott) = 0.9 tavan
 
 
-def test_direction_score_flag_off_ignores_elliott_component():
-    # Bölge elliott bileşeni taşısa bile flag KAPALIYKEN ağırlık 0.6 sabit —
-    # skor, elliott'suz bölgeyle birebir aynı.
-    cfg_off = tf.TechnicalConfig()
+def test_direction_score_elliott_plus_fib_confirms_stronger():
+    cfg = tf.TechnicalConfig()
     z_ell = [_zone(["swing_support", "fib_0.618", "elliott_invalidation"])]
     z_plain = [_zone(["swing_support", "fib_0.618"])]
-    s_ell, _ = tf._direction_score(70.0, 0.0, "bullish", zones=z_ell, cfg=cfg_off)
-    s_plain, _ = tf._direction_score(70.0, 0.0, "bullish", zones=z_plain, cfg=cfg_off)
-    assert s_ell == s_plain
-
-
-def test_direction_score_flag_on_confirms_stronger():
-    cfg_on = tf.TechnicalConfig(elliott_confluence_enabled=True)
-    cfg_off = tf.TechnicalConfig()
-    z = [_zone(["swing_support", "fib_0.618", "elliott_invalidation"])]
-    s_on, _ = tf._direction_score(70.0, 0.0, "bullish", zones=z, cfg=cfg_on)
-    s_off, _ = tf._direction_score(70.0, 0.0, "bullish", zones=z, cfg=cfg_off)
-    assert s_on > s_off  # 0.8'lik destek teyidi 0.6'dan güçlü
+    s_ell, _ = tf._direction_score(70.0, 0.0, "bullish", zones=z_ell, cfg=cfg)
+    s_plain, _ = tf._direction_score(70.0, 0.0, "bullish", zones=z_plain, cfg=cfg)
+    assert s_ell > s_plain  # 0.8'lik destek teyidi 0.6'dan güçlü

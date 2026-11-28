@@ -99,16 +99,11 @@ class TechnicalConfig:
     exh_rev_high: float = 80.0        # ≥ bu = güçlü upside tükenmesi (short reversal)
     rev_magnitude: float = 25.0       # çevrilen skor 50±bu (consensus seyrelmesini aşmak için güçlü)
     # T-2 — Elliott × Fib confluence: geçerli sayımın kural-türevi seviyeleri
-    # confluence bölgelerine bileşen olarak girer; fib+elliott aynı bölgedeyse
-    # konum kanadı 0.6→0.8 tartar. OFF → bölgeler + skor bayt-aynı (shadow evidence).
-    elliott_confluence_enabled: bool = False
+    # confluence bölgelerine bileşen olarak girer; fib+elliott aynı bölgedeyse konum
+    # kanadı 0.6→0.8 tartar. T-3 S/R gücü (1 dokunuş 0.5 / 2 → 0.6 / 3+ → 0.7) ve
+    # T-4 kilit seviyede mum teyidi de her zaman uygulanır (28 Kasım 2026'ya dek üç
+    # owner bayrağıydı, iki ortamda da 2 Ekim'den beri açıktı).
     elliott_min_confidence: float = 60.0
-    # T-3 — S/R gücü: pivot geçmişindeki dokunma sayısı konum kanadını tartar
-    # (1 dokunuş 0.5 / 2 → 0.6 / 3+ → 0.7). OFF → 0.6 sabit (bayt-aynı, gözlem).
-    sr_strength_enabled: bool = False
-    # T-4 — kilit seviyede mum teyidi: pin bar/engulfing YALNIZ confluence
-    # bölgesindeyken formasyon kanadına ek bileşen. OFF → skor bayt-aynı (gözlem).
-    candle_confirm_enabled: bool = False
 
 
 def load_config() -> TechnicalConfig:
@@ -162,13 +157,9 @@ def load_config() -> TechnicalConfig:
         exh_rev_low=float(rv.get("exh_rev_low", 20.0)),
         exh_rev_high=float(rv.get("exh_rev_high", 80.0)),
         rev_magnitude=float(rv.get("rev_magnitude", 25.0)),
-        # T-2/T-3/T-4 — owner-flag'ler (default KAPALI = bayt-aynı)
-        elliott_confluence_enabled=bool((t.get("elliott_confluence") or {}).get("enabled", False)),
         elliott_min_confidence=float(
             (t.get("elliott_confluence") or {}).get("min_confidence", 60.0)
         ),
-        sr_strength_enabled=bool((t.get("sr_strength") or {}).get("enabled", False)),
-        candle_confirm_enabled=bool((t.get("candle_confirm") or {}).get("enabled", False)),
     )
 
 
@@ -240,27 +231,23 @@ def _zone_side_weight(
     zones: list[TechnicalConfluenceZone],
     *,
     sr_touches: dict[str, int] | None = None,
-    sr_strength_on: bool = False,
-    elliott_boost_on: bool = False,
 ) -> float:
-    """T-3/T-4 destekli taraf ağırlığı. Flag'ler KAPALIYKEN sabit 0.6 (bayt-aynı).
-
-    sr_strength AÇIK: 1 dokunuş → 0.5, 2 → 0.6, 3+ → 0.7 (çok test edilmiş
-    seviye daha güvenilir). elliott_confluence AÇIK: aynı bölgede fib_* VE
-    elliott_* bileşeni varsa (iki bağımsız yöntem aynı seviyeyi gösteriyor)
-    +0.2. Tavan 0.9 — konum kanadı tek başına ±1'i dolduramaz."""
+    """T-3/T-2 destekli taraf ağırlığı. Taban 0.6; S/R gücü: 1 dokunuş → 0.5, 2 → 0.6,
+    3+ → 0.7 (çok test edilmiş seviye daha güvenilir); aynı bölgede fib_* VE elliott_*
+    bileşeni varsa (iki bağımsız yöntem aynı seviyeyi gösteriyor) +0.2. Tavan 0.9 —
+    konum kanadı tek başına ±1'i dolduramaz."""
     side = [z for z in zones if z.kind == role]
     if not side:
         return 0.0
     w = 0.6
-    if sr_strength_on and sr_touches:
+    if sr_touches:
         t = sr_touches.get(role)
         if t is not None:
             if t <= 1:
                 w -= 0.1
             elif t >= 3:
                 w += 0.1
-    if elliott_boost_on and any(
+    if any(
         any(c.startswith("fib_") for c in z.components)
         and any(c.startswith("elliott_") for c in z.components)
         for z in side
@@ -275,8 +262,6 @@ def _location_alignment(
     zones: list[TechnicalConfluenceZone],
     *,
     sr_touches: dict[str, int] | None = None,
-    sr_strength_on: bool = False,
-    elliott_boost_on: bool = False,
 ) -> float | None:
     """How well current LOCATION favors the momentum direction (−1..+1). None = no
     location evidence. + = good entry location for this side, − = chasing into S/R."""
@@ -285,15 +270,9 @@ def _location_alignment(
         comps.append(_FIB_ZONE_BULL.get(fib.zone, 0.0) * dir_sign)
     if zones:
         # _confluence_zones already keys support<current / resistance>current.
-        # T-3/T-2: taraf ağırlığı flag'lere göre tartılır (flag'ler OFF → 0.6 sabit).
-        sup_w = _zone_side_weight(
-            "support", zones, sr_touches=sr_touches,
-            sr_strength_on=sr_strength_on, elliott_boost_on=elliott_boost_on,
-        )
-        res_w = _zone_side_weight(
-            "resistance", zones, sr_touches=sr_touches,
-            sr_strength_on=sr_strength_on, elliott_boost_on=elliott_boost_on,
-        )
+        # T-3/T-2: taraf ağırlığı dokunma sayısı ve fib+elliott uyumuyla tartılır.
+        sup_w = _zone_side_weight("support", zones, sr_touches=sr_touches)
+        res_w = _zone_side_weight("resistance", zones, sr_touches=sr_touches)
         struct_bull = _clamp(sup_w - res_w, -1.0, 1.0)
         if sup_w > 0.0 or res_w > 0.0:
             comps.append(struct_bull * dir_sign)
@@ -366,16 +345,8 @@ def _direction_score(
     if dir_sign == 0.0:
         return core, diag  # neutral trigger — evidence does not fabricate a side
 
-    loc = _location_alignment(
-        dir_sign, fib, zones or [],
-        sr_touches=sr_touches,
-        sr_strength_on=cfg.sr_strength_enabled,
-        elliott_boost_on=cfg.elliott_confluence_enabled,
-    )
-    pat = _pattern_alignment(
-        dir_sign, reversal, chart,
-        candle_bias=candle_bias if cfg.candle_confirm_enabled else None,
-    )
+    loc = _location_alignment(dir_sign, fib, zones or [], sr_touches=sr_touches)
+    pat = _pattern_alignment(dir_sign, reversal, chart, candle_bias=candle_bias)
     vol = _volume_alignment(dir_sign, vwap_v, current)
     parts = (("location", loc), ("pattern", pat), ("volume", vol))
 
@@ -788,12 +759,10 @@ def build_timeframe_result(
         if elliott_levels
         else zones_base
     )
-    # Flag AÇIK → elliott'lu bölgeler canlı; KAPALI → bayt-aynı baseline
-    # (elliott'lu fark evidence'a shadow satırı olarak yazılır, aşağıda).
-    zones = zones_with_elliott if cfg.elliott_confluence_enabled else zones_base
+    zones = zones_with_elliott
 
     # T-3 — S/R dokunma sayısı: pivot geçmişinde seviyeye (ATR toleransında) kaç
-    # kez dokunulmuş. Her zaman hesaplanır (gözlem); yalnız flag açıkken tartar.
+    # kez dokunulmuş; konum kanadını tartar.
     sr_touches: dict[str, int] = {}
     if pivots is not None and current is not None and current > 0:
         _tol = _clamp(atr_pct if atr_pct is not None else 1.0, 0.25, 2.0)
@@ -885,24 +854,13 @@ def build_timeframe_result(
         evidence.append(f"pattern={chart_patterns.active_patterns[0].name}")
     for z in zones:
         evidence.append(f"confluence:{z.kind}@{z.price} [{'+'.join(z.components)}]")
-    # T-2 — elliott'lu bölge farkı (flag KAPALIYKEN shadow gözlem; owner
-    # aktivasyon kanıtını buradan izler). Flag AÇIKKEN zones zaten elliott'lu.
-    if elliott_levels and not cfg.elliott_confluence_enabled:
-        _base_keys = {(z.kind, tuple(z.components)) for z in zones_base}
-        for z in zones_with_elliott:
-            if (z.kind, tuple(z.components)) not in _base_keys:
-                evidence.append(
-                    f"elliott_confluence_shadow:{z.kind}@{z.price} [{'+'.join(z.components)}]"
-                )
-    # T-3 — dokunma sayıları her zaman gözlemde (flag durumundan bağımsız).
+    # T-3 — dokunma sayıları kanıtta.
     for _role, _n in sorted(sr_touches.items()):
         _lvl = key_levels.support if _role == "support" else key_levels.resistance
-        _tag = "sr_strength" if cfg.sr_strength_enabled else "sr_strength_shadow"
-        evidence.append(f"{_tag}:{_role}@{_lvl}x{_n}")
-    # T-4 — mum tespiti her zaman gözlemde; skora girip girmediği açık yazılır.
+        evidence.append(f"sr_strength:{_role}@{_lvl}x{_n}")
+    # T-4 — mum tespiti kanıtta; yalnız bölgedeyken skora girer.
     if candle_sig is not None:
-        _applied = cfg.candle_confirm_enabled and candle_at_zone
-        _tag = "candle_confirm" if _applied else "candle_confirm_shadow"
+        _tag = "candle_confirm" if candle_at_zone else "candle_seen"
         evidence.append(
             f"{_tag}:{candle_sig.name}:{candle_sig.bias}:at_zone={'yes' if candle_at_zone else 'no'}"
         )

@@ -16,40 +16,22 @@ def _zone(kind="support"):
     return TechnicalConfluenceZone(price=99.5, kind=kind, components=["swing_support", "vwap"])
 
 
-def test_flag_off_weight_fixed_regardless_of_touches():
+def test_touch_tiers():
     z = [_zone()]
-    for touches in (1, 2, 5):
-        w = tf._zone_side_weight("support", z, sr_touches={"support": touches})
-        assert w == 0.6
+    assert tf._zone_side_weight("support", z, sr_touches={"support": 1}) == 0.5
+    assert tf._zone_side_weight("support", z, sr_touches={"support": 2}) == 0.6
+    assert tf._zone_side_weight("support", z, sr_touches={"support": 3}) == 0.7
+    assert tf._zone_side_weight("support", z, sr_touches={"support": 7}) == 0.7
 
 
-def test_flag_on_touch_tiers():
+def test_missing_touches_stays_neutral():
     z = [_zone()]
-    on = dict(sr_strength_on=True)
-    assert tf._zone_side_weight("support", z, sr_touches={"support": 1}, **on) == 0.5
-    assert tf._zone_side_weight("support", z, sr_touches={"support": 2}, **on) == 0.6
-    assert tf._zone_side_weight("support", z, sr_touches={"support": 3}, **on) == 0.7
-    assert tf._zone_side_weight("support", z, sr_touches={"support": 7}, **on) == 0.7
+    assert tf._zone_side_weight("support", z, sr_touches=None) == 0.6
+    assert tf._zone_side_weight("support", z, sr_touches={}) == 0.6
 
 
-def test_flag_on_missing_touches_stays_neutral():
-    z = [_zone()]
-    assert tf._zone_side_weight("support", z, sr_touches=None, sr_strength_on=True) == 0.6
-    assert tf._zone_side_weight("support", z, sr_touches={}, sr_strength_on=True) == 0.6
-
-
-def test_direction_score_flag_off_byte_identical():
-    cfg_off = tf.TechnicalConfig()
-    z = [_zone()]
-    s_many, _ = tf._direction_score(
-        70.0, 0.0, "bullish", zones=z, cfg=cfg_off, sr_touches={"support": 5}
-    )
-    s_none, _ = tf._direction_score(70.0, 0.0, "bullish", zones=z, cfg=cfg_off)
-    assert s_many == s_none
-
-
-def test_direction_score_flag_on_strong_level_confirms_more():
-    cfg_on = tf.TechnicalConfig(sr_strength_enabled=True)
+def test_direction_score_strong_level_confirms_more():
+    cfg_on = tf.TechnicalConfig()
     z = [_zone()]
     s_strong, _ = tf._direction_score(
         70.0, 0.0, "bullish", zones=z, cfg=cfg_on, sr_touches={"support": 3}
@@ -63,7 +45,7 @@ def test_direction_score_flag_on_strong_level_confirms_more():
 def test_weak_resistance_penalizes_less_than_strong():
     # Long momentum dirence koşuyor: 1 dokunuşlu direnç (0.5) 3+ dokunuşludan (0.7)
     # daha az ceza kesmeli.
-    cfg_on = tf.TechnicalConfig(sr_strength_enabled=True)
+    cfg_on = tf.TechnicalConfig()
     z = [TechnicalConfluenceZone(price=101.0, kind="resistance", components=["swing_resistance", "vwap"])]
     s_weak_res, _ = tf._direction_score(
         70.0, 0.0, "bullish", zones=z, cfg=cfg_on, sr_touches={"resistance": 1}

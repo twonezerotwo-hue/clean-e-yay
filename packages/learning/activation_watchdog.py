@@ -48,19 +48,6 @@ _ENV_TRUE = {"1", "true", "yes", "on"}
 # NOT: guard_safety'nin 5 yön guard'ı BURADA YOK (çifte izleme olmasın; onların
 # oto-kapatlı kasası var). Yeni owner-flag eklendiğinde buraya satır eklenir.
 REGISTRY: dict[str, dict] = {
-    # T serisi — teknik analiz genişletmesi.
-    "elliott_confluence": {
-        "label": "Elliott × Fib confluence (T-2)",
-        "source": ("thresholds", ("technical", "elliott_confluence", "enabled")),
-    },
-    "sr_strength": {
-        "label": "Destek/direnç gücü (T-3)",
-        "source": ("thresholds", ("technical", "sr_strength", "enabled")),
-    },
-    "candle_confirm": {
-        "label": "Kilit seviyede mum teyidi (T-4)",
-        "source": ("thresholds", ("technical", "candle_confirm", "enabled")),
-    },
     # Karar-kanıt tüketicisi (2026-07-09): tüm learning'lerin birleşik fikri
     # canlı boyuta uygulanınca (yalnız KISAR) OFF→ON'da baseline damgalansın;
     # post-enable expectancy düşerse DEGRADED önerisi.
