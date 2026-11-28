@@ -1,16 +1,13 @@
 """tf_scoring DOĞRULAMA KARNESİ testleri (İZOLE, salt-gözlem).
 
-Owner kararı (2026-07-12): v4 CANLI teknik oy; karne canlı sınavını tutar
-(v4 vs backup vs taban). Kritik güvenceler:
+v4 31 Ekim 2026'dan beri gölgede; yarış canlı oyu, v4'ü ve tabanları kıyaslar
+(hüküm testleri tests/unit/test_tf_scoring_race_live.py'de). Kritik güvenceler:
 1. Boş defter → dürüst COLLECTING (uydurma yok).
 2. Defter yazımı (symbol, speaker_tf, bar_ts) bazında DEDUPE eder; OK-olmayan /
    damgasız / iki-yön-de-boş sembolleri atlar.
 3. Çözümleme: v4 doğru yönü tutarsa isabet/getiri artar; backup ve baseline
    ayrı puanlanır; kararsız band-altı hareket elenir.
-4. Verdict: yeterli örneklemde v4 yedeği+tabanı geçiyorsa V4_AHEAD, en az
-   birinin gerisindeyse V4_BEHIND — rapor yazar, OTOMATİK aksiyon YOK
-   (geri-alma owner'ın touche_v4=false tek-satırı).
-5. Üretici flag OFF → run() tam no-op (DISABLED).
+4. Rapor yazar, OTOMATİK aksiyon YOK.
 """
 from __future__ import annotations
 
@@ -186,42 +183,8 @@ def test_below_min_resolved_is_collecting(monkeypatch):
     assert race.evaluate()["race_status"] == "COLLECTING"
 
 
-def test_v4_behind_when_loses_to_baseline(monkeypatch):
-    # 40 satır, v4 hep doğru ama taban da aynı yönde (+2) → tabanı GEÇMEZ → BEHIND.
-    _seed([_lrow(0.6, backup_dir=0.6, i=i) for i in range(40)])
-    monkeypatch.setattr(race, "_forward_pct", lambda row: 2.0)
-    rep = race.evaluate()
-    assert rep["beats_baseline"] is False
-    assert rep["race_status"] == "V4_BEHIND"
-
-
-def test_v4_ahead_when_beats_backup_and_baseline(monkeypatch):
-    # UP yarısı (v4 +, backup −) + DOWN yarısı (v4 −, backup +):
-    # v4 hep isabet (avg +2); backup hep ıska (avg −2); taban avg 0 → AHEAD.
-    up = [_lrow(0.6, backup_dir=-0.6, i=i) for i in range(20)]
-    down = [_lrow(-0.6, backup_dir=0.6, regime="DOWN", tf="4h", i=i) for i in range(20, 40)]
-    _seed(up + down)
-    monkeypatch.setattr(
-        race, "_forward_pct",
-        lambda row: 2.0 if row["regime"] == "UP" else -2.0,
-    )
-    rep = race.evaluate()
-    assert rep["designs"]["v4"]["avg_return_pct"] == 2.0
-    assert rep["designs"]["backup"]["avg_return_pct"] == -2.0
-    assert rep["designs"]["baseline"]["avg_return_pct"] == 0.0
-    assert rep["beats_backup"] is True and rep["beats_baseline"] is True
-    assert rep["race_status"] == "V4_AHEAD"
-
-
-def test_run_disabled_is_noop(monkeypatch):
-    monkeypatch.delenv("TF_SCORING_V2_SHADOW", raising=False)
-    assert race.run() == {"status": "DISABLED"}
-
-
 def test_run_reports_without_side_effects(monkeypatch):
-    """run() rapor yazar; governor'a paket SUNMAZ (v4 zaten canlı — otomatik
-    aksiyon yok, geri-alma owner'ın tek-satır flag'i)."""
-    monkeypatch.setenv("TF_SCORING_V2_SHADOW", "1")
+    """run() rapor yazar; governor'a paket SUNMAZ (otomatik aksiyon yok)."""
     _seed([_lrow(0.6, i=1)])
     monkeypatch.setattr(race, "_forward_pct", lambda row: 2.0)
     monkeypatch.setattr(race, "append_ledger", lambda artifact=None: 0)

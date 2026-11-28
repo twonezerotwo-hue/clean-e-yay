@@ -26,7 +26,6 @@ REGISTRY: dict[str, str] = {
     "GUARD_MONITOR_MAX_AGE_HOURS": "behavior",
     "GUARD_ROLLBACK_MIN_OUTCOMES": "behavior",
     "SUBSIGNAL_SCORECARD_ENABLED": "behavior",
-    "TF_SCORING_V2_SHADOW": "behavior",
     "TF_TARGET_MIN_NEW": "behavior",
     # ── runtime
     "API_HOST": "runtime",

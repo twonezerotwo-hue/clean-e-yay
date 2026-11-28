@@ -767,44 +767,36 @@ def run_once() -> dict:
         subsignal_scorecard_status = f"ERROR:{type(exc).__name__}"
         errors.append(_err("subsignal_scorecard", exc))
 
-    # D6 — tf_scoring_v2 GÖLGE (TF_SCORING_V2_SHADOW, default OFF → tam no-op).
-    # Karne kanıtıyla (kanıt-cap ağırlık) katmanlı v2 yön skorunu CANLI barlar
-    # üstünde üretir → "v2 şu an ne derdi" izole artifact. SALT-GÖZLEM: canlı
-    # skora/karara/paper'a yazmaz (D7 yarışın girdisi). Lazy import — flag
-    # kapalıyken skorlama bağımlılıkları yüklenmez (bayt-eşdeğer koşu).
-    tf_scoring_v2_shadow_status = "DISABLED"
+    # v4 teknik yönü (GÖLGE): owner formülü + yedek motor, canlı barlarda → izole artifact.
+    # Tek okuru teknik oy yarışı; canlı skora/karara/paper'a yazmaz.
+    tf_scoring_v2_shadow_status = "ERROR"
     laps.append(("tf_scoring_v2_shadow", time.monotonic()))
     try:
         from packages.learning import tf_scoring_shadow
-        if tf_scoring_shadow.enabled():
-            v2s = tf_scoring_shadow.run()
-            tf_scoring_v2_shadow_status = str(v2s.get("status", "UNKNOWN"))
-            if tf_scoring_v2_shadow_status == "OK":
-                log.info(
-                    "tf_scoring_v2_shadow: symbols_scored=%s", v2s.get("symbols_scored")
-                )
+        v2s = tf_scoring_shadow.run()
+        tf_scoring_v2_shadow_status = str(v2s.get("status", "UNKNOWN"))
+        if tf_scoring_v2_shadow_status == "OK":
+            log.info(
+                "tf_scoring_v2_shadow: symbols_scored=%s", v2s.get("symbols_scored")
+            )
     except Exception as exc:  # defensive — worker patlamamalı
         tf_scoring_v2_shadow_status = f"ERROR:{type(exc).__name__}"
         errors.append(_err("tf_scoring_v2_shadow", exc))
 
-    # R5 — tf_scoring_v2 YARIŞ DEFTERİ (gölgeyle AYNI kapı: TF_SCORING_V2_SHADOW).
-    # Gölge yönünü fiyat damgasıyla deftere yazar, ufuk dolan barları gerçekleşen
-    # ileri-getiriyle çözer, yeni beyni eskiye/tabana karşı puanlar. Kriter tutarsa
-    # governor'a OWNER ONAY paketi sunar — terfi OTOMATİK DEĞİL (KIRMIZI ÇİZGİ).
-    # SALT-GÖZLEM: canlı skora/karara/paper'a yazmaz.
-    tf_scoring_race_status = "DISABLED"
+    # Teknik oy yarışı: v4, yedek ve canlı oyun yönünü fiyat damgasıyla deftere yazar, ufuk
+    # dolan barları çözer, piyasa yönü ve plaseboyla kıyaslar. Otomatik aksiyon YOK.
+    tf_scoring_race_status = "ERROR"
     laps.append(("tf_scoring_race", time.monotonic()))
     try:
         from packages.learning import tf_scoring_race
-        if tf_scoring_shadow.enabled():
-            r5 = tf_scoring_race.run()
-            tf_scoring_race_status = str(r5.get("status", "UNKNOWN"))
-            if tf_scoring_race_status == "OK":
-                log.info(
-                    "tf_scoring_race: appended=%s ledger_rows=%s resolved=%s race=%s",
-                    r5.get("appended"), r5.get("ledger_rows"),
-                    r5.get("resolved"), r5.get("race_status"),
-                )
+        r5 = tf_scoring_race.run()
+        tf_scoring_race_status = str(r5.get("status", "UNKNOWN"))
+        if tf_scoring_race_status == "OK":
+            log.info(
+                "tf_scoring_race: appended=%s ledger_rows=%s resolved=%s race=%s",
+                r5.get("appended"), r5.get("ledger_rows"),
+                r5.get("resolved"), r5.get("race_status"),
+            )
     except Exception as exc:  # defensive — worker patlamamalı
         tf_scoring_race_status = f"ERROR:{type(exc).__name__}"
         errors.append(_err("tf_scoring_race", exc))
@@ -876,8 +868,8 @@ def run_once() -> dict:
         "council_status": council_status,  # Konsey karnesi (katmanlar-arası kombinasyon; SALT-ANALİZ)
         "gate_counterfactual_status": gate_counterfactual_status,  # kapı karşı-olgu defteri (salt ölçüm)
         "subsignal_scorecard_status": subsignal_scorecard_status,  # D5 sinyal karnesi (DISABLED=flag OFF)
-        "tf_scoring_v2_shadow_status": tf_scoring_v2_shadow_status,  # D6 v2 gölge skoru (DISABLED=flag OFF)
-        "tf_scoring_race_status": tf_scoring_race_status,  # R5 yarış defteri (DISABLED=flag OFF)
+        "tf_scoring_v2_shadow_status": tf_scoring_v2_shadow_status,  # v4 teknik yönü (gölge)
+        "tf_scoring_race_status": tf_scoring_race_status,  # teknik oy yarışı
         "forward_test_90d_status": forward_test_status,  # 90 günlük paper ileri test
         "duration_ms": duration_ms,        # CP1 — perf görünürlüğü
         "over_budget": over_budget,        # CP1 — bütçe aşımı bayrağı
