@@ -14,7 +14,6 @@ from packages.data.registry.loader import load_thresholds
 from packages.decision import conflict_gate, conflict_gate_backtest
 from packages.discovery import scanner as discovery_scanner
 from packages.learning import (
-    activation_watchdog,
     book_audit,
     calibration_audit,
     calibration_store,
@@ -29,7 +28,6 @@ from packages.learning import (
     exit_backtest,
     exit_forensics,
     forward_test,
-    guard_safety,
     historical_edge,
     mistake_memory,
     news_event_study,
@@ -96,13 +94,6 @@ def get_calibration() -> dict:
 @router.post("/learning/calibration/retrain")
 def post_retrain_calibration() -> dict:
     return calibration_trainer.train()
-
-
-@router.get("/learning/activation-watchdog")
-def get_activation_watchdog() -> dict:
-    """F5-3 — owner-flag aktivasyon izleyicisi (read-only, yalnız-öneri).
-    Hangi flag açık, izleme ilerlemesi, CONFIRMED/DEGRADED geçmişi."""
-    return activation_watchdog.report()
 
 
 @router.get("/learning/tf-weights")
@@ -284,25 +275,6 @@ def get_entry_exit_quality() -> dict:
     granülerliğindeki boşluğu kapatır; karar zincirine etkisi yoktur (önerileri
     otonom uygulama ayrı bir slice — rollback net'iyle, edge STABLE kapısından)."""
     return entry_exit_quality.report()
-
-
-@router.get("/learning/guard-safety")
-def get_guard_safety() -> dict:
-    """CP3 — yön güvenlik kasası (observe view). Bağlı yön guard'ları (chop /
-    exhaustion / reversion / self_conflict) için: ham config-enabled vs engine'in
-    gördüğü efektif durum, aktif izleme ilerlemesi (baseline vs post-enable
-    expectancy), kasa kill-override'ları ve son geçmiş. Kasa bir guard'ı canlıda
-    izlerken expectancy baseline'ın altına düşerse oto-kapatır (CP4/CP5 ön-koşulu);
-    bu endpoint yalnız o durumu raporlar, karar zincirine etkisi yoktur."""
-    return guard_safety.report()
-
-
-@router.post("/learning/guard-safety/adopt")
-def post_guard_safety_adopt() -> dict:
-    """CP3 — owner aksiyonu: zaten AÇIK ama izlenmeyen yön guard'larını "şu andan
-    itibaren" izlemeye al (adopted/sürüklenme modu, yalnız-öneri — sessizce kapatmaz).
-    Kanıtlı oto-kapat için guard'ı OFF→ON toggle etmek gerekir (transition modu)."""
-    return guard_safety.adopt()
 
 
 @router.get("/learning/book-audit")

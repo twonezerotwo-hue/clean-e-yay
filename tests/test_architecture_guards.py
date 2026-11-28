@@ -196,9 +196,6 @@ KNOWN_UNCONTRACTED: set[str] = {
     "EntryExitBucketMetrics",
     "EntryExitQualityView",
     "EntryExitVerdict",
-    "GuardSafetyGuard",
-    "GuardSafetyMonitor",
-    "GuardSafetyView",
     "TfTargetEdgeGate",
     "TfTargetTrailAutotune",
     # CP4 eşik öğrenme panelleri (observe-only; /learning/threshold-autotune + -ab).

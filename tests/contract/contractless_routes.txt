@@ -11,7 +11,6 @@ GET /api/v1/learning/dataset-health
 GET /api/v1/learning/edge-report
 GET /api/v1/learning/entry-exit-quality
 GET /api/v1/learning/evidence-bus
-GET /api/v1/learning/guard-safety
 GET /api/v1/learning/threshold-ab
 GET /api/v1/learning/threshold-autotune
 GET /api/v1/learning/zone-proposer
@@ -20,7 +19,6 @@ GET /api/v1/paper-trading/orders
 GET /api/v1/technical/chart/{asset_code}
 PATCH /api/v1/paper-trading/positions/{position_id}/risk-plan
 POST /api/v1/assets/custom
-POST /api/v1/learning/guard-safety/adopt
 POST /api/v1/learning/rebalance/approve
 POST /api/v1/learning/rebalance/propose
 POST /api/v1/learning/rebalance/reject

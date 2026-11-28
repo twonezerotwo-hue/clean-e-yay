@@ -19,13 +19,12 @@ _LEARNING_ENGINES = (
 _HISTORY_SOURCES = {
     "weights": ("packages.learning.rebalance_store", "history"),
     "tf_targets": ("packages.learning.tf_target_store", "history"),
-    "guards": ("packages.learning.guard_monitor_store", "history"),
 }
 
 
 def history(limit: int = 10) -> dict[str, list[dict]]:
-    """Terfi ve geri alma geçmişi (en yeni önce): ağırlık önerileri, TF hedef
-    ayarları, koruma izlemeleri ve bayrak etkinleştirme izleyicisi."""
+    """Terfi ve geri alma geçmişi (en yeni önce): ağırlık önerileri ve TF hedef
+    ayarları."""
     import importlib
 
     out: dict[str, list[dict]] = {}
@@ -34,12 +33,6 @@ def history(limit: int = 10) -> dict[str, list[dict]]:
             out[key] = list(getattr(importlib.import_module(module), fn)(limit))
         except Exception:
             out[key] = []
-    try:
-        from packages.learning import activation_watchdog
-
-        out["flags"] = list((activation_watchdog.report().get("history") or [])[:limit])
-    except Exception:
-        out["flags"] = []
     return out
 
 

@@ -2,15 +2,12 @@
 izleniyor?" sorusunun TEK açık cevabı + guard.
 
 Amaç (owner talebi 2026-07-05, `docs/archive/LEARNING_INTEGRATION_REPORT.md`): sistemde
-otomatik-ayar / aktivasyon dağınık izleniyor — kimi `activation_watchdog`
-baseline-expectancy'siyle, kimi kendi outcome-rollback'iyle, kimi de canlı karara
+otomatik-ayar / aktivasyon dağınık izleniyor — kimi kendi outcome-rollback'iyle, kimi de canlı karara
 hiç dokunmadığı için izlemesiz (shadow). "İzlemesiz canlı-dokunuş" gözden kaçarsa
 sessiz risk. Bu modül AWS'e senkronlanan her davranış flag'ini (tek kaynak:
-`scripts/flag-sync-check.sh` SYNC_FLAGS) BEŞ güvenli izleme sınıfından birine
+`scripts/flag-sync-check.sh` SYNC_FLAGS) DÖRT güvenli izleme sınıfından birine
 BAĞLAR ve `test_monitoring_coverage` bunu guard'lar:
 
-  WATCHDOG      — activation_watchdog.REGISTRY baseline-expectancy izleyicisi
-                  (OFF→ON'da baseline damgalanır, çöküşte DEGRADED önerisi).
   OWN_ROLLBACK  — auto-apply kendi outcome-rollback'ine bağlı (post<baseline →
                   otomatik revert). `monitor` = "modül:callable" (import edilir).
   INPUT_HYGIENE — girdi/skorlama filtresi; kendi başına aktivasyon değil, ZATEN
@@ -19,7 +16,7 @@ BAĞLAR ve `test_monitoring_coverage` bunu guard'lar:
   SHADOW_EXEMPT — shadow/observe-only; canlı karar zincirine DOKUNMAZ (izleme
                   gereksiz — kirlenme yok).
 
-Beş sınıfın hepsi "izlenen ya da güvenli"dir; "izlemesiz canlı-dokunuş" sınıfı
+Dört sınıfın hepsi "izlenen ya da güvenli"dir; "izlemesiz canlı-dokunuş" sınıfı
 YOKTUR — yeni bir flag eklenip SYNC_FLAGS'e girince, burada da sınıflanmak
 ZORUNDA (yoksa guard düşer). Böylece kör nokta oluşamaz.
 
@@ -30,22 +27,19 @@ PAPER_SAFE / NO_EXECUTION.
 """
 from __future__ import annotations
 
-WATCHDOG = "watchdog"
 OWN_ROLLBACK = "own_rollback"
 INPUT_HYGIENE = "input_hygiene"
 TUNING_PARAM = "tuning_param"
 SHADOW_EXEMPT = "shadow_exempt"
 
-MECHANISMS = frozenset({WATCHDOG, OWN_ROLLBACK, INPUT_HYGIENE, TUNING_PARAM, SHADOW_EXEMPT})
+MECHANISMS = frozenset({OWN_ROLLBACK, INPUT_HYGIENE, TUNING_PARAM, SHADOW_EXEMPT})
 
 # Her SYNC_FLAGS davranış flag'i → izleme sınıfı + kanıt.
-#   mechanism: yukarıdaki beş sınıftan biri.
-#   monitor:   WATCHDOG → activation_watchdog.REGISTRY anahtarı;
-#              OWN_ROLLBACK → "modül:callable" (import edilebilir rollback girişi);
+#   mechanism: yukarıdaki dört sınıftan biri.
+#   monitor:   OWN_ROLLBACK → "modül:callable" (import edilebilir rollback girişi);
 #              diğerleri → None (mekanizma reason'da).
 #   reason:    düz-dil gerekçe (LLM/panel + insan denetimi için).
 COVERAGE: dict[str, dict] = {
-    # --- WATCHDOG: activation_watchdog baseline-expectancy izleyicisi (6) ---
     # --- INPUT_HYGIENE: filtre/mod; zaten-izlenen mekanizmaya besler (3) ---
     "E_YAY_CANONICAL_RUNTIME": {
         "mechanism": INPUT_HYGIENE, "monitor": None,
@@ -135,50 +129,7 @@ COVERAGE: dict[str, dict] = {
 }
 
 
-def watchdog_env_flags() -> set[str]:
-    """WATCHDOG sınıfı ENV flag adları (COVERAGE anahtarları). activation_watchdog
-    REGISTRY'nin env kaynaklarıyla birebir eşleşmeli (guard: test_monitoring_coverage)."""
-    return {flag for flag, d in COVERAGE.items() if d["mechanism"] == WATCHDOG}
-
-
-def watchdog_registry_keys() -> set[str]:
-    """WATCHDOG flag'lerin activation_watchdog.REGISTRY anahtarları (monitor değeri)."""
-    return {
-        d["monitor"] for d in COVERAGE.values()
-        if d["mechanism"] == WATCHDOG and d["monitor"]
-    }
-
-
-def coverage_summary() -> dict:
-    """`GET /learning/monitoring-coverage` görünümü (read-only). Her davranış
-    flag'inin izleme sınıfı + WATCHDOG'ların REGISTRY'de gerçekten kayıtlı olup
-    olmadığı (canlı doğrulama). REGISTRY lazy okunur (import döngüsü yok)."""
-    from packages.learning.activation_watchdog import REGISTRY
-
-    by_mechanism: dict[str, int] = {}
-    flags = []
-    for flag, d in COVERAGE.items():
-        mech = d["mechanism"]
-        by_mechanism[mech] = by_mechanism.get(mech, 0) + 1
-        registered = d["monitor"] in REGISTRY if mech == WATCHDOG else None
-        flags.append({
-            "flag": flag, "mechanism": mech, "monitor": d["monitor"],
-            "registered": registered, "reason": d["reason"],
-        })
-    return {
-        "total": len(COVERAGE),
-        "by_mechanism": by_mechanism,
-        "flags": flags,
-        "note": (
-            "izleme kapsama sözleşmesi (I5, salt-gözlem): her AWS-senkron davranış "
-            "flag'i beş güvenli izleme sınıfından birinde; 'izlemesiz canlı-dokunuş' "
-            "sınıfı yok — kör nokta guard'lı (test_monitoring_coverage)."
-        ),
-    }
-
-
 __all__ = [
     "COVERAGE", "INPUT_HYGIENE", "MECHANISMS", "OWN_ROLLBACK", "SHADOW_EXEMPT",
-    "TUNING_PARAM", "WATCHDOG", "coverage_summary", "watchdog_env_flags",
-    "watchdog_registry_keys",
+    "TUNING_PARAM",
 ]

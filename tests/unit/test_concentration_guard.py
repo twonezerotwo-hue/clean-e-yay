@@ -8,7 +8,6 @@ sıkı sınır koyar.
 - Pür değerlendirici (`_concentration_report`): leg-sayısı VE exposure-oranı breach.
 - Aktif guard: flag KAPALI iken aday geçer (yalnız gözlem, active=False);
   flag AÇIK + breach iken aynı-yön yeni leg bloklanır.
-- Kill-override (CP3 kasa): guard_overrides.is_disabled → enabled zorla False.
 """
 from __future__ import annotations
 
@@ -17,20 +16,10 @@ import importlib
 import pytest
 
 
-def _kill(key: str) -> None:
-    """Eski kasa kalıntısı: dosyada bir kill-override (yazma yolu kodda yok)."""
-    from packages.data.registry import guard_overrides
-
-    data = guard_overrides._read(guard_overrides._path())
-    data["overrides"][key] = {"disabled": True, "reason": "test"}
-    guard_overrides._write(data)
-
-
 @pytest.fixture
 def fresh_env(tmp_path, monkeypatch):
     monkeypatch.setenv("PAPER_STATE_PATH", str(tmp_path / "paper.json"))
     monkeypatch.setenv("CALIBRATION_STORE_PATH", str(tmp_path / "platt.json"))
-    monkeypatch.setenv("GUARD_OVERRIDES_PATH", str(tmp_path / "guard_overrides.json"))
     from packages.paper import state as ps
     importlib.reload(ps)
     return ps
@@ -91,23 +80,6 @@ def test_report_no_breach_under_thresholds(fresh_env) -> None:
     rep = dec._concentration_report("DODO", "long", [long1], 99_000, cfg)
     assert rep["breach"] is False
     assert rep["active"] is True
-
-
-# ---------------- config seam + kill-override ----------------
-
-def test_cfg_forced_off_by_kill_override(fresh_env, monkeypatch) -> None:
-    from packages.data.registry import guard_overrides
-    from packages.decision import engine as dec
-    importlib.reload(guard_overrides)
-    monkeypatch.setattr(
-        dec, "load_thresholds",
-        lambda: {"book_audit": {"concentration_guard": {"enabled": True, "max_same_dir_legs": 1}}},
-    )
-    # kasa kill-override yazmadan → enabled True
-    assert dec._concentration_cfg().get("enabled") is True
-    # kasa concentration'ı kapattı → enabled zorla False (config'e dokunmadan)
-    _kill("concentration")
-    assert dec._concentration_cfg().get("enabled") is False
 
 
 # ---------------- aktif guard (end-to-end) ----------------

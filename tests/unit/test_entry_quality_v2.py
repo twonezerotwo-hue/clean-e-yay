@@ -335,7 +335,6 @@ def test_reversal_events_ages_are_nonnegative_and_within_window():
 def fresh_env(tmp_path, monkeypatch):
     monkeypatch.setenv("PAPER_STATE_PATH", str(tmp_path / "paper.json"))
     monkeypatch.setenv("CALIBRATION_STORE_PATH", str(tmp_path / "platt.json"))
-    monkeypatch.setenv("GUARD_OVERRIDES_PATH", str(tmp_path / "guard_overrides.json"))
     from packages.paper import state as ps
     importlib.reload(ps)
     return ps

@@ -59,7 +59,6 @@ import { ZoneProposerPanel } from "@/components/panels/ZoneProposerPanel";
 import { DiscoveryPanel } from "@/components/panels/DiscoveryPanel";
 import { ThresholdAutotunePanel } from "@/components/panels/ThresholdAutotunePanel";
 import { ThresholdAbPanel } from "@/components/panels/ThresholdAbPanel";
-import { GuardSafetyPanel } from "@/components/panels/GuardSafetyPanel";
 import { LearningBrainPanel } from "@/components/panels/LearningBrainPanel";
 import type { CockpitBrief } from "@/types/generated/api";
 
@@ -1505,16 +1504,13 @@ export function CockpitView() {
                   ]}
                 />
               </LearnStep>
-              <LearnStep step="08" label="Koruma filtreleri — zarar verirse kapatma önerir">
-                <GuardSafetyPanel />
-              </LearnStep>
-              <LearnStep step="09" label="Keşif — yeni aday tarama (hipotetik, işlem açmaz)">
+              <LearnStep step="08" label="Keşif — yeni aday tarama (hipotetik, işlem açmaz)">
                 <DiscoveryPanel />
               </LearnStep>
-              <LearnStep step="10" label="Sinyal karnesi — hangi sinyal hangi zaman diliminde kanıtlı" wide>
+              <LearnStep step="09" label="Sinyal karnesi — hangi sinyal hangi zaman diliminde kanıtlı" wide>
                 <SubsignalScorecardPanel />
               </LearnStep>
-              <LearnStep step="11" label="Teknik oy yarışı — v4 (gölge) ile canlı oy, piyasa yönü ve plasebo; v4'e geçiş owner kararı" wide>
+              <LearnStep step="10" label="Teknik oy yarışı — v4 (gölge) ile canlı oy, piyasa yönü ve plasebo; v4'e geçiş owner kararı" wide>
                 <TabbedBox
                   tabs={[
                     { key: "producer", label: "v4 yönü", node: <TfScoringShadowPanel /> },
@@ -1522,16 +1518,16 @@ export function CockpitView() {
                   ]}
                 />
               </LearnStep>
-              <LearnStep step="12" label="Haberin edge'i (gölge) — haber sonrası fiyat yönü tutuyor mu, ölçer karar vermez" wide>
+              <LearnStep step="11" label="Haberin edge'i (gölge) — haber sonrası fiyat yönü tutuyor mu, ölçer karar vermez" wide>
                 <NewsEventStudyPanel />
               </LearnStep>
-              <LearnStep step="13" label="Çıkış verim backtest — en verimli sabit + trailing stop aralığı (gerçek fiyat geçmişi)" wide>
+              <LearnStep step="12" label="Çıkış verim backtest — en verimli sabit + trailing stop aralığı (gerçek fiyat geçmişi)" wide>
                 <ExitBacktestPanel />
               </LearnStep>
-              <LearnStep step="14" label="Bölge önerileri — owner incelemesi için işaretli grafik; canlı SL/TP'ye otomatik etki etmez" wide>
+              <LearnStep step="13" label="Bölge önerileri — owner incelemesi için işaretli grafik; canlı SL/TP'ye otomatik etki etmez" wide>
                 <ZoneProposerPanel />
               </LearnStep>
-              <LearnStep step="15" label="Konsey karnesi — katmanlar birlikte ne söylüyor: modül yayılımları + veriden türetilen sanki-filtreler (in-sample kanıt)" wide>
+              <LearnStep step="14" label="Konsey karnesi — katmanlar birlikte ne söylüyor: modül yayılımları + veriden türetilen sanki-filtreler (in-sample kanıt)" wide>
                 <CouncilPanel />
               </LearnStep>
             </div>

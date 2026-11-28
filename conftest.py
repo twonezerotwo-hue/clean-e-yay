@@ -143,7 +143,6 @@ def _isolate_runtime_stores(tmp_path_factory: pytest.TempPathFactory) -> None:
         ("ZONE_PROPOSER_PATH", "zone_proposer.json"),
         ("REGIME_RISK_BRAKE_PATH", "regime_risk_brake.json"),
         ("NEWS_EVENT_STUDY_PATH", "news_event_study.json"),
-        ("GUARD_MONITOR_STORE_PATH", "guard_monitor.json"),
         ("COUNCIL_SCORECARD_PATH", "council_scorecard.json"),
         ("CAUSAL_EVENT_STUDY_PATH", "causal_event_study.json"),
         ("CAUSAL_EVENT_LEDGER_PATH", "causal_event_ledger.jsonl"),
@@ -181,9 +180,6 @@ def _isolate_runtime_stores(tmp_path_factory: pytest.TempPathFactory) -> None:
     # motorunun predict_calibrated'ına sızıyordu (testte identity bekleyen assertion
     # makinede fit varken şaşar). Per-test fixture'lar yine override edebilir.
     os.environ["CALIBRATION_STORE_PATH"] = str(runtime / "platt.json")
-    # F5-3 — learning worker testleri activation watchdog store'unu gerçek
-    # data/runtime'a yazmasın.
-    os.environ["ACTIVATION_WATCHDOG_PATH"] = str(runtime / "activation_watchdog.json")
     # Çıkış Otopsisi (2026-07-03) — worker testleri gerçek snapshot'ı ezmesin.
     os.environ["EXIT_FORENSICS_OUT_PATH"] = str(runtime / "exit_forensics.json")
     # K-0b (2026-07-04) — sektör rotasyon artifact'ı suite'ten izole.

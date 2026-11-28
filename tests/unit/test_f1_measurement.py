@@ -74,28 +74,6 @@ def test_close_position_stamps_risk_pct(env) -> None:
     assert trade.open_risk_pct is not None
     assert trade.open_risk_pct == pytest.approx(abs(100.0 - pos.sl) / 100.0, rel=1e-4)
 
-
-def test_expectancy_is_usd_mean(env) -> None:
-    """Beklenti USD ortalaması (R modu bayrağı 26 Kasım 2026'da kalktı)."""
-    ps, _ = env
-    state = ps.load()
-    # USD büyük ama R küçük bir trade + USD küçük ama R büyük bir trade.
-    state.recent_trades.append(
-        _mk_trade(ps, "e1", 500.0, exit_price=101.0, open_risk_pct=0.02)   # r=+0.5
-    )
-    state.recent_trades.append(
-        _mk_trade(ps, "e2", 10.0, exit_price=106.0, open_risk_pct=0.02)    # r=+3.0
-    )
-    state.recent_trades.append(
-        _mk_trade(ps, "e3", -100.0, exit_price=99.0)                        # R'siz (legacy)
-    )
-    ps.save(state)
-    from packages.learning import weight_rollback as wr
-    n_usd, exp_usd = wr.pre_apply_expectancy(window=10)
-    assert n_usd == 3
-    assert exp_usd == pytest.approx((500.0 + 10.0 - 100.0) / 3, abs=0.01)
-
-
 # --------------------------- F1-2: başabaş ayrımı ----------------------------
 
 def test_bucketize_breakeven_not_loss(env) -> None:

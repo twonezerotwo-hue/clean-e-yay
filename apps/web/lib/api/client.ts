@@ -47,7 +47,6 @@ import type {
   DiscoveryView,
   IdeaBoardView,
   IdeaPaperOpenResult,
-  GuardSafetyView,
   CalibrationJumpsView,
   GovernorReport,
   GovernorProposalsView,
@@ -705,12 +704,6 @@ export const api = {
       { method: "POST" },
     ),
   evidenceBus: () => fetchJSON<EvidenceBusView>("/api/v1/learning/evidence-bus"),
-  guardSafety: () =>
-    fetchJSON<GuardSafetyView>("/api/v1/learning/guard-safety"),
-  guardSafetyAdopt: () =>
-    fetchJSON<{ adopted: string[] }>("/api/v1/learning/guard-safety/adopt", {
-      method: "POST",
-    }),
   calibrationJumps: () =>
     fetchJSON<CalibrationJumpsView>("/api/v1/learning/calibration-jumps"),
   historicalEdge: (fingerprint: string) =>

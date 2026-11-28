@@ -1,10 +1,8 @@
 """I5 — İzleme kapsama guard'ı.
 
-İki kabul (roadmap I5):
+Kabul (roadmap I5):
   1. "izlemesiz canlı-dokunuş yok": AWS-senkron HER davranış flag'i (SYNC_FLAGS)
      monitoring_coverage'da bir izleme sınıfına bağlı — kör nokta oluşamaz.
-  2. registry-kapsama: WATCHDOG sınıfı flag'ler activation_watchdog.REGISTRY'de
-     GERÇEKTEN o env flag'iyle kayıtlı; REGISTRY'nin her env girdisi de kapsamada.
 
 Ayrıca: OWN_ROLLBACK girişleri import edilebilir/callable; muaf sınıflar monitorsuz.
 """
@@ -14,7 +12,6 @@ import importlib
 import re
 from pathlib import Path
 
-from packages.learning import activation_watchdog as aw
 from packages.learning import monitoring_coverage as mc
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -51,33 +48,6 @@ def test_all_mechanisms_known() -> None:
         assert d.get("reason"), f"{flag}: gerekçe (reason) zorunlu"
 
 
-# ---------------------------------- kabul 2: registry-kapsama -------------------
-
-def test_watchdog_flags_registered_with_exact_env() -> None:
-    """Her WATCHDOG flag'i REGISTRY'de o EXACT env flag'iyle kayıtlı."""
-    for flag, d in mc.COVERAGE.items():
-        if d["mechanism"] != mc.WATCHDOG:
-            continue
-        key = d["monitor"]
-        assert key in aw.REGISTRY, f"WATCHDOG {flag} → REGISTRY'de '{key}' yok"
-        assert aw.REGISTRY[key]["source"] == ("env", flag), (
-            f"REGISTRY['{key}'] kaynağı {flag} env flag'ini izlemiyor"
-        )
-
-
-def test_registry_env_flags_are_watchdog_classified() -> None:
-    """Ters yön: REGISTRY'nin her ENV girdisi kapsamada WATCHDOG olarak var
-    (izleyici var ama sınıflanmamış flag = gizli kapsama boşluğu)."""
-    reg_env_flags = {
-        ref for meta in aw.REGISTRY.values()
-        for kind, ref in [meta["source"]] if kind == "env"
-    }
-    assert reg_env_flags == mc.watchdog_env_flags(), (
-        "activation_watchdog REGISTRY env flag'leri ile COVERAGE WATCHDOG kümesi "
-        "ayrıştı — biri güncellenince diğeri de güncellenmeli."
-    )
-
-
 # ---------------------------------- own-rollback + muaf sınıflar ----------------
 
 def test_own_rollback_entrypoints_importable() -> None:
@@ -97,15 +67,3 @@ def test_exempt_classes_have_no_monitor() -> None:
     for flag, d in mc.COVERAGE.items():
         if d["mechanism"] in (mc.INPUT_HYGIENE, mc.TUNING_PARAM, mc.SHADOW_EXEMPT):
             assert d["monitor"] is None, f"{flag}: muaf sınıf monitor taşımamalı"
-
-
-# ---------------------------------- canlı özet ---------------------------------
-
-def test_coverage_summary_marks_watchdog_registered() -> None:
-    summary = mc.coverage_summary()
-    assert summary["total"] == len(mc.COVERAGE)
-    for row in summary["flags"]:
-        if row["mechanism"] == mc.WATCHDOG:
-            assert row["registered"] is True, f"{row['flag']} REGISTRY'de görünmüyor"
-    # en az bir shadow-muaf beklenir (sınıf çeşitliliği)
-    assert summary["by_mechanism"].get(mc.SHADOW_EXEMPT, 0) >= 1

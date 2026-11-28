@@ -26,12 +26,11 @@ load_repo_dotenv(skip_pytest=True)
 # ruff: noqa: E402
 from packages import discovery
 from packages.discovery import sector_rotation
+from packages.learning import auto_weight_trainer as trainer
 from packages.learning import (
-    activation_watchdog,
     calibration_trainer,
     empirical_pwin,
     exit_forensics,
-    guard_safety,
     rebalance_store,
     run_store,
     tf_calibration,
@@ -40,7 +39,6 @@ from packages.learning import (
     tf_weight_trainer,
     threshold_trainer,
 )
-from packages.learning import auto_weight_trainer as trainer
 from packages.learning import (
     outcomes as outcomes_mod,
 )
@@ -199,8 +197,6 @@ def run_once() -> dict:
     tf_weight_proposal_status = "UNKNOWN"
     skipped_reason: str | None = None
     rebalance_decision: str | None = None  # pending | no_change
-    guard_safety_status: dict = {}          # CP3: yön guard kasası (armed/rolled_back/...)
-    activation_watchdog_status: dict = {}   # F5-3: owner-flag izleyici (yalnız-öneri)
 
     laps.append(("outcomes", time.monotonic()))
     try:
@@ -407,34 +403,6 @@ def run_once() -> dict:
             log.info("threshold PROPOSED (owner inceler): %s", tt.get("evaluated"))
     except Exception as exc:  # defensive — worker patlamamalı
         errors.append(_err("threshold_trainer", exc))
-
-    # CP3: yön güvenlik kasası. Owner bir guard'ı canlıya aldıysa izlemeye alır;
-    # yeterli yeni outcome birikince post-enable expectancy baseline'ın altına
-    # düşerse guard'ı oto-kapatır (kill-override). Geçiş yoksa sessiz (no-op).
-    laps.append(("guard_safety", time.monotonic()))
-    try:
-        guard_safety_status = guard_safety.run()
-        if guard_safety_status.get("armed"):
-            log.info("guard_safety ARMED: %s", guard_safety_status["armed"])
-        if guard_safety_status.get("rolled_back"):
-            log.info("guard_safety ROLLBACK: %s", guard_safety_status["rolled_back"])
-    except Exception as exc:  # defensive — worker patlamamalı
-        errors.append(_err("guard_safety", exc))
-
-    # F5-3 — aktivasyon watchdog'u: owner-flag OFF→ON geçişlerini izler,
-    # post-enable expectancy düşerse DEGRADED önerir (YALNIZ-ÖNERİ — hiçbir
-    # flag'i oto-kapatmaz; yön guard'larının oto-kapatlı kasası yukarıda).
-    laps.append(("activation_watchdog", time.monotonic()))
-    try:
-        aw = activation_watchdog.run()
-        activation_watchdog_status = aw
-        if aw.get("armed"):
-            log.info("activation_watchdog ARMED: %s", aw["armed"])
-        if aw.get("degraded"):
-            log.info("activation_watchdog DEGRADED (öneri): %s", aw["degraded"])
-    except Exception as exc:  # defensive — worker patlamamalı
-        activation_watchdog_status = {}
-        errors.append(_err("activation_watchdog", exc))
 
     # K-0b — keşif: sektör rotasyon motoru (DISCOVERY_SCAN_ENABLED, default
     # OFF → tam no-op: ağa çıkmaz, dosya yazmaz, learning koşusu bayt-eşdeğer).
@@ -844,8 +812,6 @@ def run_once() -> dict:
         "outcomes_seen": outcomes_seen,
         "proposals_generated": proposals_generated,
         "rebalance_decision": rebalance_decision,  # G3
-        "guard_safety_status": guard_safety_status,  # CP3
-        "activation_watchdog_status": activation_watchdog_status,  # F5-3
         "macro_backfill_status": macro_backfill_status,  # 2026-07-13 arşiv bekçisi
 
         "calibration_status": calibration_status,

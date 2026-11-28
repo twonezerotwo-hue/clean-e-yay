@@ -8,8 +8,8 @@ yazılır ve provider/registry katmanlarında statik tanımların ÜSTÜNE eklen
 
 Dosya atomik yazılır. Okunamayan (bozuk) dosyaya ekleme/çıkarma REDDEDİLİR
 (`CorruptCustomAssets`): eskiden bozuk dosya boş okunuyor ve sonraki ekleme bütün
-özel varlıkları siliyordu. Okuma değişiklik zamanına bağlı önbellekli (guard_overrides
-deseni): sağlayıcıların her sembol denetimi dosyayı yeniden çözmez.
+özel varlıkları siliyordu. Okuma değişiklik zamanına bağlı önbellekli:
+sağlayıcıların her sembol denetimi dosyayı yeniden çözmez.
 """
 from __future__ import annotations
 

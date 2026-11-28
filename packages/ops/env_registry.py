@@ -19,12 +19,8 @@ KINDS = {
 
 REGISTRY: dict[str, str] = {
     # ── behavior
-    "ACTIVATION_MIN_OUTCOMES": "behavior",
-    "ACTIVATION_MONITOR_MAX_AGE_HOURS": "behavior",
     "DISCOVERY_SCAN_ENABLED": "behavior",
     "E_YAY_CANONICAL_RUNTIME": "behavior",
-    "GUARD_MONITOR_MAX_AGE_HOURS": "behavior",
-    "GUARD_ROLLBACK_MIN_OUTCOMES": "behavior",
     "SUBSIGNAL_SCORECARD_ENABLED": "behavior",
     "TF_TARGET_MIN_NEW": "behavior",
     # ── runtime
@@ -102,7 +98,6 @@ REGISTRY: dict[str, str] = {
     "TICK_SKIP_SIGNAL_HANDLERS": "test",
     "TICK_WORKER_DISABLE_LOCK": "test",
     # ── path
-    "ACTIVATION_WATCHDOG_PATH": "path",
     "BAR_HISTORY_DIR": "path",
     "CALIBRATION_AUDIT_PATH": "path",
     "CALIBRATION_STORE_PATH": "path",
@@ -121,9 +116,7 @@ REGISTRY: dict[str, str] = {
     "EXIT_BACKTEST_PATH": "path",
     "EXIT_FORENSICS_OUT_PATH": "path",
     "GOVERNOR_PROPOSALS_PATH": "path",
-    "GUARD_MONITOR_STORE_PATH": "path",
     "FORWARD_TEST_90D_PATH": "path",
-    "GUARD_OVERRIDES_PATH": "path",
     "LEARNING_OUT_PATH": "path",
     "LEARNING_RUN_PATH": "path",
     "LLM_BUDGET_PATH": "path",
