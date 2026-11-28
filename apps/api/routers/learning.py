@@ -496,7 +496,7 @@ def get_tf_scoring_shadow() -> dict:
     ürettiği izole artifact'ı sunar: sembol başına hava (UP/DOWN + verimlilik),
     BİRİNCİL rejim-anahtarlı yön, KONTROL eski-harman yönü, sürücü sinyaller.
     Artifact yoksa/bozuksa status=NO_DATA. Canlı karara dokunmaz."""
-    out: dict = {"enabled": tf_scoring_shadow.enabled()}
+    out: dict = {}
     try:
         path = tf_scoring_shadow.artifact_path()
         if not path.exists():
@@ -509,11 +509,10 @@ def get_tf_scoring_shadow() -> dict:
 
 @router.get("/learning/tf-scoring-race")
 def get_tf_scoring_race() -> dict:
-    """R5 — tf_scoring_v2 gölge YARIŞ raporu (read-only). Gölge yönlerini
-    gerçekleşen ileri-getiriyle puanlayan defterin raporu: yeni beyin vs eski
-    harman vs taban (buy-hold) isabet/getiri + terfi kriteri (READY→owner paketi).
-    Rapor yoksa/bozuksa status=NO_DATA. Canlı karara dokunmaz — KIRMIZI ÇİZGİ."""
-    out: dict = {"enabled": tf_scoring_shadow.enabled()}
+    """Teknik oy yarışı raporu (read-only): canlı oy, v4 (gölge), yedek, hep yukarı, hep
+    aşağı ve plasebo isabet/getiri; v4 − canlı gün kümeli aralığı. Rapor yoksa/bozuksa
+    status=NO_DATA. Canlı karara dokunmaz."""
+    out: dict = {}
     try:
         path = tf_scoring_race.report_path()
         if not path.exists():

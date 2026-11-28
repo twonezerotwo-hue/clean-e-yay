@@ -120,7 +120,7 @@ def extended_metrics(
     """Genişletilmiş DQS alt-metrikleri (2026-07-13 dış denetim P1, GÖZLEM-YALNIZ).
 
     Kör nokta: DQS yalnız PriceQuote ölçüyordu — teknik barlar, haber çeşitliliği,
-    rotasyon kapsaması veya öğrenme artifact'ı bozukken genel DQS yüksek
+    ya da rotasyon kapsaması bozukken genel DQS yüksek
     kalabiliyordu. Bu metrikler score/status'a GİRMEZ (karar davranışı bayt-aynı);
     her snapshot'ta `dqs_extended:` warning satırı + rapor alanı olarak birikir.
     Kapsam eksenleri: 0-100 (yüksek = sağlıklı); None = ölçülemedi."""
@@ -129,7 +129,6 @@ def extended_metrics(
         "technical_session_coverage": None,
         "news_diversity": None,
         "rotation_coverage": None,
-        "artifact_freshness": None,
     }
     # Teknik bar kalitesi: (sembol × TF) hücrelerinin yüzde kaçı tam-bar (≥200)
     # ve indikatör tabanı hazır. Piyasa kapalıyken intraday son barın stale
@@ -196,28 +195,10 @@ def extended_metrics(
                 out["rotation_coverage"] = 0.0
     except TypeError:
         pass
-    # Öğrenme artifact tazeliği: tf_scoring artifact'ının yaşı / 3h tavanı
-    # (consensus zaten 3h+ bayatta zemine düşer — burada worker sağlığı görünür).
-    try:
-        import json as _json
-
-        from packages.learning import tf_scoring_shadow
-
-        p = tf_scoring_shadow.artifact_path()
-        if p.exists():
-            gen = datetime.fromisoformat(
-                str(_json.loads(p.read_text(encoding="utf-8")).get("generated_at"))
-            )
-            age = ((now or datetime.now(UTC)) - gen).total_seconds()
-            out["artifact_freshness"] = round(
-                max(0.0, min(100.0, 100.0 * (1.0 - age / 10800.0))), 1
-            )
-    except (OSError, ValueError, TypeError, KeyError):
-        pass
     return out
 
 
-_GATE_AXES = ("technical_bars", "news_diversity", "rotation_coverage", "artifact_freshness")
+_GATE_AXES = ("technical_bars", "news_diversity", "rotation_coverage")
 
 
 def apply_extended_gate(report: QualityReport, cfg: dict | None) -> QualityReport:

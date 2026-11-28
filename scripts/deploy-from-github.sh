@@ -78,11 +78,6 @@ ensure_env EYAY_BINANCE_OHLCV_ENABLED true
 # SALT-GOZLEM: canli skora/karara/paper'a ASLA yazmaz; bar arsivi buyudukce
 # pencere kendiliginden uzar. Rollback = flag kapat. Lokal .env'de de =1.
 ensure_env SUBSIGNAL_SCORECARD_ENABLED 1
-# D6 tf_scoring_v2 golge (2026-07-06, owner "10/10" hedefi): learning worker her
-# cycle v2 katmanli yon skorunu (karne kanit-cap agirligiyla) canli barlarda
-# uretir → izole artifact. SALT-GOZLEM: canli skora/karara/paper'a ASLA yazmaz
-# (D7 golge yarisin girdisi). Rollback = flag kapat. Lokal .env'de de =1.
-set_env TF_SCORING_V2_SHADOW 0
 # Kanonik canli karar yolu (2026-10-30): eksik veri modulu notr 50 sayilir ve
 # hucre notre zorlanir (missing_module_policy: fixed). Lokal .env'de =1; AWS'te
 # deploy betigi yazmadigi icin eski yolda kaliyordu (owner kurali: lokal+AWS

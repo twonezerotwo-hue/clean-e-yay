@@ -517,11 +517,8 @@ def _write_report(payload: dict) -> None:
 
 
 def run() -> dict:
-    """learning_worker adımı (üreticiyle AYNI kapı): defteri güncelle → çöz +
-    raporla → yaz. Üretici flag'i KAPALIYKEN tam no-op. Rapor yazar, karar
-    vermez (geri-alma owner'ın tek-satır flag'i)."""
-    if not tf_scoring_shadow.enabled():
-        return {"status": "DISABLED"}
+    """learning_worker adımı: eski satırlara canlı oyu bir kez ekle → defteri güncelle →
+    çöz + raporla → yaz. Rapor yazar, karar vermez."""
     backfilled = backfill_live()
     appended = append_ledger()
     report = evaluate()

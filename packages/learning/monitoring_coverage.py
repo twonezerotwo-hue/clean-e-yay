@@ -80,14 +80,6 @@ COVERAGE: dict[str, dict] = {
         "reason": "Sinyal karnesi (D5) salt-gözlem: haftalık sinyal×TF ileri-getiri "
                   "ölçümü, izole artifact; canlı skora/karara/paper'a ASLA yazmaz.",
     },
-    "TF_SCORING_V2_SHADOW": {
-        "mechanism": INPUT_HYGIENE, "monitor": None,
-        "reason": "tf_scoring üreticisi (v4+backup yön artifact'ı; flag adı tarihsel): "
-                  "CANLI touche bu artifact'ı okur ama canlı tüketim AYRI YAML "
-                  "flag'iyle kapılı (consensus.touche_v4; geri-alma tek satır). "
-                  "Üretim durursa 3 saatte zemin motora KADEMELİ düşüş; v4 "
-                  "performansı tf_scoring_race karnesiyle canlı ölçülür.",
-    },
     "OPENROUTER_MODEL": {
         "mechanism": SHADOW_EXEMPT, "monitor": None,
         "reason": "YZ anlatıcı modeli (ücretsiz katman); yalnız metin üretir, karar/"

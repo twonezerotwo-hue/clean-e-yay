@@ -21,7 +21,6 @@ const EXTENDED_ROWS = [
   { key: "technical_bars", label: "Teknik barlar" },
   { key: "news_diversity", label: "Haber çeşitliliği" },
   { key: "rotation_coverage", label: "Rotasyon kapsamı" },
-  { key: "artifact_freshness", label: "Öğrenme güncelliği" },
 ] as const;
 
 const STATUS_TONE: Record<DqsStatus, string> = {
