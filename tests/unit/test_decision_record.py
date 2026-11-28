@@ -80,10 +80,10 @@ def test_hourly_checkpoint_and_flag_change_force_full_copy(monkeypatch):
     decisions = [_d("BTCUSD")]
     record.append(SNAP, decisions, {}, now=T0)
     assert record.append(SNAP, decisions, {}, now=T0 + timedelta(minutes=61))["kind"] == "checkpoint"
-    monkeypatch.setenv("TF_SCORING_V2_SHADOW", "1")
+    monkeypatch.setenv("E_YAY_CANONICAL_RUNTIME", "flip")
     out = record.append(SNAP, decisions, {}, now=T0 + timedelta(minutes=62))
     assert out["kind"] == "checkpoint"
-    assert record.load_day("2026-10-30")[-1]["versions"]["flags"]["TF_SCORING_V2_SHADOW"] == "1"
+    assert record.load_day("2026-10-30")[-1]["versions"]["flags"]["E_YAY_CANONICAL_RUNTIME"] == "flip"
 
 
 def test_retention_removes_only_old_day_files(tmp_path):
