@@ -172,11 +172,11 @@ data_policy:
   # OK→DEGRADED (provenance "karar live sayılmaz"); SKORA DOKUNMAZ (skor<55
   # KILL_SWITCH zinciri kazayla tetiklenmez). Eşikler 500-snapshot canlı gözlem
   # dağılımından (2026-07-16): technical_bars yapısal 58-76 bandında → eşik 40
-  # yalnız GERÇEK çöküşte tetikler; artifact_freshness normal 97+ → eşik 30;
-  # news_diversity/rotation_coverage → 0 (kapıdan MUAF, yalnız-gözlem).
+  # yalnız GERÇEK çöküşte tetikler; news_diversity/rotation_coverage → 0 (kapıdan
+  # MUAF, yalnız-gözlem). (v4 dosyası tazeliği ekseni 28 Kasım 2026'da kalktı: v4
+  # karara girmiyor.)
   dqs_extended_gate:
     technical_bars_min: 40.0
-    artifact_freshness_min: 30.0
     news_diversity_min: 0.0
     rotation_coverage_min: 0.0
 
