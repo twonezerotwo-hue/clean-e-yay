@@ -2981,7 +2981,6 @@ export interface components {
                 technical_bars: number | null;
                 news_diversity: number | null;
                 rotation_coverage: number | null;
-                artifact_freshness: number | null;
             };
             /** @description Backend-derived presentation value (0-1) for Layer0HumanComputerModel's 3D pulse animation speed — not a decision/risk input. */
             stress_score?: number;

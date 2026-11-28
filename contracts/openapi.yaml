@@ -3366,12 +3366,11 @@ components:
           description: >
             Snapshot'a ait fiyat-dışı kalite eksenleri. Gözlem amaçlıdır; karar
             skoru ve RiskGate hesabına doğrudan girmez. Ölçülemeyen eksen null'dur.
-          required: [technical_bars, news_diversity, rotation_coverage, artifact_freshness]
+          required: [technical_bars, news_diversity, rotation_coverage]
           properties:
             technical_bars: { type: number, nullable: true }
             news_diversity: { type: number, nullable: true }
             rotation_coverage: { type: number, nullable: true }
-            artifact_freshness: { type: number, nullable: true }
         stress_score:
           type: number
           description: >

@@ -1050,7 +1050,6 @@ export type DqsBreakdown = {
     technical_bars: number | null;
     news_diversity: number | null;
     rotation_coverage: number | null;
-    artifact_freshness: number | null;
   };
   // Layer0HumanComputerModel'in 3D nabız animasyon hızı için backend-türetilmiş
   // sunum değeri (0-1) — karar/risk hesabına girmez.
