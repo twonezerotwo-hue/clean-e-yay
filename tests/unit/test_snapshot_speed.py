@@ -37,3 +37,28 @@ def test_snapshot_parts_are_recorded():
     parts = pipeline.last_snapshot_parts()
     assert {"prices", "news", "calendar", "macro", "rotation", "derivatives", "technical"} <= set(parts)
     assert all(v >= 0 for v in parts.values())
+
+
+def test_parallel_technicals_match_sequential_per_symbol(monkeypatch):
+    """T3 (grup 8): teknik parça semboller arasında paralel, bir sembolün zaman dilimleri
+    tek iş parçacığında ve sırayla; sonuç ve sıra sıralı hesapla aynı."""
+    from packages.data.ingestion import pipeline
+    from packages.data.providers import technical as tech
+
+    calls: list[tuple[str, str, int]] = []
+
+    def fake_snapshot(symbol, timeframe="1d"):
+        time.sleep(0.01)
+        calls.append((symbol, timeframe, threading.get_ident()))
+        return tech.compute_snapshot(symbol, timeframe, [])
+
+    monkeypatch.setattr(pipeline.tech_provider, "get_snapshot", fake_snapshot)
+    snap = pipeline.build_snapshot()
+    by_tf = snap.technicals_by_tf or {}
+    assert by_tf
+    for sym, tfs in by_tf.items():
+        assert list(tfs) == list(pipeline.TIMEFRAMES)
+        threads = {t for s, _tf, t in calls if s == sym}
+        assert len(threads) == 1  # bir sembolün TF'leri tek iş parçacığında
+        order = [tf for s, tf, _t in calls if s == sym][: len(pipeline.TIMEFRAMES)]
+        assert order == list(pipeline.TIMEFRAMES)
