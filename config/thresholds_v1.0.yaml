@@ -73,7 +73,7 @@ regime:
   # AKTİF (2026-07-13, owner "hepsini bitir" — Basamak-4 #2): 3.0 bandı.
   # Stabilize edici (sınır salınımında rejim flip'ini engeller — davranış-nötr
   # yönde: gereksiz ağırlık-oynamasını azaltır, yeni risk eklemez). Ani çöküşte
-  # çok-basamak sıçrama geciktirilmez. activation_watchdog izliyor.
+  # çok-basamak sıçrama geciktirilmez.
   hysteresis_band: 3.0
 
 # EV/Kelly p(win) kaynağı: yeterli örnekli (tf|rejim → tf) hücrede GERÇEKLEŞMİŞ
@@ -538,10 +538,9 @@ book_audit:
   # equity'nin %30'unda tetikler (tek sembol için çok gevşek — DODO 2 leg = equity'nin
   # %9'u, G4 hiç görmedi); bu guard tek-sembol yığınına sıkı sınır koyar. enabled default
   # FALSE (shadow-first; her kararda concentration_report gözlemlenir, davranış değişmez).
-  # CP3 kasası (guard_safety) canlıda kötü bulup kill-override yazarsa enabled zorla False.
   # 2026-07-01: AÇILDI (owner kararı, Grup B). Yalnız KISITLAYICI — aynı-sinyalin
   # TF'lere kopyalanıp riski 2x'lemesini (DODO 1h+4h −692) engeller; meşru karşı-örneği
-  # yok. CP3 kasası (guard_safety) izliyor; expectancy düşerse oto-kapatır. Yanlışsa
+  # yok. Yanlışsa
   # false ile anında geri alınır (flag-rollback). Canlı tick_worker restart gerekir
   # (AWS deploy zaten restart eder).
   concentration_guard:
