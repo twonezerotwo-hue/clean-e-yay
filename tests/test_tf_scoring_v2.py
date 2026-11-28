@@ -138,10 +138,9 @@ def test_endpoint_no_artifact_returns_no_data(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
 
     from apps.api.main import app
-    monkeypatch.delenv(producer.FLAG, raising=False)
     monkeypatch.setenv("TF_SCORING_V2_SHADOW_PATH", str(tmp_path / "yok.json"))
     body = TestClient(app).get("/api/v1/learning/tf-scoring-shadow").json()
-    assert body["status"] == "NO_DATA" and body["enabled"] is False
+    assert body["status"] == "NO_DATA"
 
 
 def test_endpoint_serves_artifact(tmp_path, monkeypatch):
@@ -167,17 +166,10 @@ def test_endpoint_serves_artifact(tmp_path, monkeypatch):
     assert body["per_symbol"]["BTCUSD"]["direction_backup"] == -0.4
 
 
-# ── Üretici (flag-gated, izole hesap) ────────────────────────────────────────
-
-def test_producer_disabled_by_default(monkeypatch):
-    """Flag yoksa run() no-op (learning koşusu bayt-eşdeğer)."""
-    monkeypatch.delenv(producer.FLAG, raising=False)
-    assert producer.run() == {"status": "DISABLED"}
-
+# ── Üretici (izole hesap) ────────────────────────────────────────
 
 def test_producer_up_regime_v4_and_backup(monkeypatch):
     """Yukarı seri + kanıtlı karne → hava UP → mikrofon 1d → v4 VE backup üretir."""
-    monkeypatch.setenv(producer.FLAG, "1")
     monkeypatch.setattr(producer, "_load_scorecard", lambda: _scorecard({
         "1d": {"trend": _row("EDGE", 0.30)},
         "4h": {"structure": _row("EDGE", 0.25)},
@@ -198,7 +190,6 @@ def test_producer_up_regime_v4_and_backup(monkeypatch):
 
 def test_producer_down_regime_speaker_is_4h(monkeypatch):
     """Düşen seri → hava DOWN → mikrofon 4h'de (konuşan TF damgası)."""
-    monkeypatch.setenv(producer.FLAG, "1")
     monkeypatch.setattr(producer, "_load_scorecard", lambda: _scorecard({
         "4h": {"structure": _row("EDGE", 0.25)},
     }))
@@ -213,7 +204,6 @@ def test_producer_down_regime_speaker_is_4h(monkeypatch):
 
 def test_producer_insufficient_bars_no_evidence(monkeypatch):
     """Az bar → hiçbir motor yön üretemez → dürüst no_evidence (uydurma yok)."""
-    monkeypatch.setenv(producer.FLAG, "1")
     monkeypatch.setattr(producer, "_load_scorecard", lambda: {})
     monkeypatch.setattr(
         "packages.data.providers.ohlcv.get_bars", lambda s, tf: _bars(50)
