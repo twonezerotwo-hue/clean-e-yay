@@ -270,12 +270,17 @@ def build_snapshot(symbols: list[str] | None = None) -> MarketSnapshot:
         rotation = _f_rot.result()
         derivatives = _f_deriv.result()
 
-    # T1 — gerçek OHLCV'den multi-TF technicals (disk cache — hızlı, seri).
+    # T1 — gerçek OHLCV'den multi-TF technicals. Semboller paralel (6'lık havuz), bir
+    # sembolün zaman dilimleri sırayla: aynı sembolün önbellek ve arşiv dosyalarına tek iş
+    # parçacığı yazar (4h, 1h barlarından türetilir). 28 Kasım 2026'ya dek 80 çağrının
+    # tamamı sıradaydı (p95 15 sn); sonuç ve sıra aynı.
     t_tech = time.perf_counter()
-    technicals_by_tf = {
-        s: {tf: tech_provider.get_snapshot(s, tf) for tf in TIMEFRAMES}
-        for s in tf_syms
-    }
+
+    def _technicals_for(symbol: str) -> dict[str, TechnicalSnapshot]:
+        return {tf: tech_provider.get_snapshot(symbol, tf) for tf in TIMEFRAMES}
+
+    with ThreadPoolExecutor(max_workers=6) as _ex:
+        technicals_by_tf = dict(zip(tf_syms, _ex.map(_technicals_for, tf_syms), strict=True))
     technicals = {
         s: (
             technicals_by_tf[s]["1d"]
