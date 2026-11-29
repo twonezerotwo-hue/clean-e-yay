@@ -10,6 +10,8 @@ import os
 import time
 from pathlib import Path
 
+from packages.ops.store import write_text_atomic
+
 DEFAULT_PATH = "data/runtime/llm_cache.json"
 DEFAULT_TTL_SEC = 2 * 60 * 60  # 2 saat
 
@@ -36,8 +38,7 @@ def _load() -> dict:
 def _save(data: dict) -> None:
     p = _path()
     try:
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        write_text_atomic(p, json.dumps(data, indent=2))
     except OSError:
         pass
 
