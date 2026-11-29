@@ -59,24 +59,8 @@ def _no_artifact(tmp_path, monkeypatch):
 
 
 @pytest.fixture
-def live(monkeypatch):
-    monkeypatch.setattr(ce, "_canonical_runtime_enabled", lambda: True)
-
-
-@pytest.mark.parametrize(
-    ("value", "expected"),
-    [("1", True), ("true", True), (" ON ", True), ("yes", True), ("0", False), ("", False), ("off", False)],
-)
-def test_runtime_flag_parses_env(monkeypatch, value, expected):
-    # AWS ile yerel aynı değeri farklı yazsa bile (1/true/on) aynı yol seçilir.
-    monkeypatch.setattr(ce, "sys", SimpleNamespace(modules={}))
-    monkeypatch.setenv("E_YAY_CANONICAL_RUNTIME", value)
-    assert ce._canonical_runtime_enabled() is expected
-
-
-def test_runtime_flag_is_off_under_pytest(monkeypatch):
-    monkeypatch.setenv("E_YAY_CANONICAL_RUNTIME", "1")
-    assert ce._canonical_runtime_enabled() is False
+def live():
+    """Eski adı korunur: canlı yol artık bayraksız (filigranla seçilir)."""
 
 
 def test_policy_respects_watermark_and_mode(live):
@@ -135,8 +119,7 @@ def test_timeframe_drop_is_not_missing_data(live):
 def test_full_coverage_is_unchanged_by_policy(live, monkeypatch):
     with threshold_override(_cfg()):
         strict = ce.build("BTCUSD", _snap(AFTER), _regime(), "4h")
-    monkeypatch.setattr(ce, "_canonical_runtime_enabled", lambda: False)
-    with threshold_override(_cfg()):
+    with threshold_override(_cfg(mode="redistribute")):
         off = ce.build("BTCUSD", _snap(AFTER), _regime(), "4h")
     assert strict.direction == off.direction == "bullish"
     assert strict.score == off.score

@@ -73,11 +73,6 @@ ensure_env EYAY_BINANCE_OHLCV_ENABLED true
 # SALT-GOZLEM: canli skora/karara/paper'a ASLA yazmaz; bar arsivi buyudukce
 # pencere kendiliginden uzar. Rollback = flag kapat. Lokal .env'de de =1.
 ensure_env SUBSIGNAL_SCORECARD_ENABLED 1
-# Kanonik canli karar yolu (2026-10-30): eksik veri modulu notr 50 sayilir ve
-# hucre notre zorlanir (missing_module_policy: fixed). Lokal .env'de =1; AWS'te
-# deploy betigi yazmadigi icin eski yolda kaliyordu (owner kurali: lokal+AWS
-# senkron).
-ensure_env E_YAY_CANONICAL_RUNTIME 1
 # YZ anlatici modelleri (owner karari 2026-10-30): OpenRouter ucretsiz katmanda
 # (bakiye 0) ucretli model cagrilamaz -> ucretsiz model; Groq fiilen kullanilan
 # modele sabitlenir. Yalniz anlatim; karar zincirine girmez. Lokal .env ile ayni.

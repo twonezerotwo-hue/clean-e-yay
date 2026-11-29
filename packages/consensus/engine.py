@@ -20,8 +20,6 @@ korunur ve tarih öncesi kararlar byte-stable kalır.
 from __future__ import annotations
 
 import math
-import os
-import sys
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
@@ -503,27 +501,14 @@ def canonical_module_name(name: str) -> str:
     return CANONICAL_MODULE_NAMES.get(str(name), str(name))
 
 
-def _canonical_runtime_enabled() -> bool:
-    """Canlı süreç bayrağı (E_YAY_CANONICAL_RUNTIME).
-
-    pytest ve golden replay altında kapalıdır ki geçmiş tekrar üretilebilir
-    kalsın. Canlı yolu sınayan testler yalnız bu fonksiyonu monkeypatch'ler;
-    politika mantığının geri kalanı aynen koşar.
-    """
-    if "pytest" in sys.modules:
-        return False
-    return os.environ.get("E_YAY_CANONICAL_RUNTIME", "").strip().lower() in {"1", "true", "yes", "on"}
-
-
 def _strict_missing_modules_active(generated_at: object | None) -> bool:
     """Live policy: fixed weights + neutral on missing evidence.
 
-    Historical replay must remain reproducible; live snapshots generated after
-    the policy watermark use the strict path. No score is fabricated and no
-    remaining module receives a boost.
+    Historical replay stays reproducible through the watermark: only snapshots
+    generated after `active_after` use the strict path (the E_YAY_CANONICAL_RUNTIME
+    process flag went on 29 Nov 2026; it was on in both environments). No score is
+    fabricated and no remaining module receives a boost.
     """
-    if not _canonical_runtime_enabled():
-        return False
     try:
         cfg = load_thresholds().get("consensus", {}).get("missing_module_policy") or {}
         if str(cfg.get("mode", "redistribute")).lower() != "fixed":

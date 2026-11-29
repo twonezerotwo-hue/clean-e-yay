@@ -366,9 +366,9 @@ hesabı olmadan, fail-open). Owner onayına yönlenen hücre `OWNER_APPROVAL` g�
 
 ## Konsensüste eksik modül (owner kararı 2026-10-30)
 
-`consensus.missing_module_policy: fixed` yalnız `E_YAY_CANONICAL_RUNTIME=1`
-süreçlerde ve filigrandan sonraki snapshot'larda geçerli (pytest/golden altında
-kapalı; lokal ve AWS deploy betiği ikisi de =1). Bilinçli oy dışı bırakmalar
+`consensus.missing_module_policy: fixed` filigrandan (`active_after`) sonraki
+snapshot'larda geçerli; önceki snapshot'lar (golden dahil) eski yolu korur
+(`E_YAY_CANONICAL_RUNTIME` süreç bayrağı 29 Kasım 2026'da kalktı). Bilinçli oy dışı bırakmalar
 (haber çekimserliği, quantum rejim kapısı, TF düşürme, kaynak kısıtı) eksik
 SAYILMAZ, ağırlıkları kalanlara dağılır. Verisi gelmeyen modül kendi ağırlığıyla
 nötr 50 sayılır ve hücre nötre zorlanır. Kapsama kapısı yönü nötre zorladıysa

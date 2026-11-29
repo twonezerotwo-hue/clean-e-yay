@@ -20,7 +20,6 @@ KINDS = {
 REGISTRY: dict[str, str] = {
     # ── behavior
     "DISCOVERY_SCAN_ENABLED": "behavior",
-    "E_YAY_CANONICAL_RUNTIME": "behavior",
     "SUBSIGNAL_SCORECARD_ENABLED": "behavior",
     "TF_TARGET_MIN_NEW": "behavior",
     # ── runtime

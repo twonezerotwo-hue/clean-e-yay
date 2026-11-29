@@ -41,12 +41,6 @@ MECHANISMS = frozenset({OWN_ROLLBACK, INPUT_HYGIENE, TUNING_PARAM, SHADOW_EXEMPT
 #   reason:    düz-dil gerekçe (LLM/panel + insan denetimi için).
 COVERAGE: dict[str, dict] = {
     # --- INPUT_HYGIENE: filtre/mod; zaten-izlenen mekanizmaya besler (3) ---
-    "E_YAY_CANONICAL_RUNTIME": {
-        "mechanism": INPUT_HYGIENE, "monitor": None,
-        "reason": "Kanonik canlı karar yolunun süreç bayrağı: yalnız VERİSİ gelmeyen "
-                  "modülü nötr 50 sayar ve hücreyi nötr/hold'a çeker — yalnız kısıtlar "
-                  "(no-boost), açılış yetkisi eklemez; pytest/golden altında kapalı.",
-    },
     # --- TUNING_PARAM: bir izleyicinin parametresi (1) ---
     "EYAY_BINANCE_OHLCV_ENABLED": {
         "mechanism": TUNING_PARAM, "monitor": None,

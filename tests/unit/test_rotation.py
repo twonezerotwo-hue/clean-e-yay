@@ -97,4 +97,10 @@ def test_consensus_drops_quantum_when_rotation_unavailable() -> None:
     # v1.10.0) yuvarlama toplamı 1.0'dan ±(modül_sayısı × 5e-5) sapabilir —
     # eski 1e-6 toleransı bu kozmetik yuvarlamada kırılıyordu (invariant
     # yuvarlama ÖNCESİ toplamda korunur).
-    assert abs(sum(m.weight for m in cons.modules) - 1.0) < 1e-3
+    # Canlı yolda (filigran sonrası anlık görüntü) eksik veri modülü nötr 50 sayılır
+    # ve ağırlık şişirilmez; bilinçli düşürmede ağırlık kalanlara dağılır.
+    total = sum(m.weight for m in cons.modules)
+    if any(w.startswith("missing_module_policy:fixed") for w in cons.warnings):
+        assert 0.0 < total < 1.0
+    else:
+        assert abs(total - 1.0) < 1e-3

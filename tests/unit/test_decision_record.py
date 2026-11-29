@@ -76,14 +76,10 @@ def test_opened_cell_is_written_even_without_change():
     assert cell["decision_id"] == "dec_BTCUSD_later" and cell["opened"] is True
 
 
-def test_hourly_checkpoint_and_flag_change_force_full_copy(monkeypatch):
+def test_hourly_checkpoint_forces_full_copy():
     decisions = [_d("BTCUSD")]
     record.append(SNAP, decisions, {}, now=T0)
     assert record.append(SNAP, decisions, {}, now=T0 + timedelta(minutes=61))["kind"] == "checkpoint"
-    monkeypatch.setenv("E_YAY_CANONICAL_RUNTIME", "flip")
-    out = record.append(SNAP, decisions, {}, now=T0 + timedelta(minutes=62))
-    assert out["kind"] == "checkpoint"
-    assert record.load_day("2026-10-30")[-1]["versions"]["flags"]["E_YAY_CANONICAL_RUNTIME"] == "flip"
 
 
 def test_retention_removes_only_old_day_files(tmp_path):
