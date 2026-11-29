@@ -101,6 +101,24 @@ def _worker_view(name: str, threshold_sec: int, now: datetime) -> dict:
     return view
 
 
+def reconcile_identity() -> dict:
+    """Kart ↔ pozisyon ↔ karar kaydı kimlik mutabakatı (sağlık ve alarm ortak okur)."""
+    try:
+        from packages.notifications import list_recent
+        from packages.paper import reconciliation, ticket
+        from packages.paper import state as paper_state
+
+        paper_state_view = paper_state.load()
+        return reconciliation.reconcile(
+            tickets=ticket.load_last(),
+            positions=[p.__dict__ for p in paper_state_view.open_positions],
+            notifications=[n.to_dict() for n in list_recent(limit=200)],
+            decision_lookup=reconciliation.decision_recorded,
+        )
+    except Exception:
+        return {"status": "UNAVAILABLE", "score": None, "paper_safe": True, "no_execution": True}
+
+
 def _provider_summary(
     provider_status: dict, *, decision_fallback_used: bool | None = None
 ) -> dict:
@@ -332,20 +350,7 @@ def build_system_health() -> dict:
         }
     except Exception:
         learning_readiness = {"status": "UNAVAILABLE", "score": None}
-    try:
-        from packages.notifications import list_recent
-        from packages.paper import reconciliation, ticket
-        from packages.paper import state as paper_state
-
-        paper_state_view = paper_state.load()
-        identity_reconciliation = reconciliation.reconcile(
-            tickets=ticket.load_last(),
-            positions=[p.__dict__ for p in paper_state_view.open_positions],
-            notifications=[n.to_dict() for n in list_recent(limit=200)],
-            decision_lookup=reconciliation.decision_recorded,
-        )
-    except Exception:
-        identity_reconciliation = {"status": "UNAVAILABLE", "score": None, "paper_safe": True, "no_execution": True}
+    identity_reconciliation = reconcile_identity()
 
     active = halt_store.active_halts()
     risk_halt_status = {

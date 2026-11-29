@@ -89,6 +89,28 @@ def collect(now: datetime | None = None) -> dict[str, dict[str, str]]:
             "body": "Karar yolundaki kaynak hata veriyor ya da bayat önbelleğe düştü.",
         }
 
+    # 29 Kasım 2026: kapsam genişletildi — kapı hata turu (K3), DQS kilidi ve
+    # kimlik mutabakatı FAIL de alarm konusu (eskiden yalnız sağlık ucundaydı).
+    if "conflict_gate:precompute_failed" in (tick.get("degraded_reasons") or []):
+        found["conflict_gate_precompute"] = {
+            "priority": "high",
+            "title": "Çakışma kapısı ön hesabı hata verdi",
+            "body": "Son tick turunda ajan zinciri hata verdi; sert kapılı profillerde (INTRADAY, TACTICAL) o tur yeni açılış yapılmadı.",
+        }
+    if str(dqs.get("status") or "").upper() == "BLOCKED":
+        found["dqs_blocked"] = {
+            "priority": "critical",
+            "title": "Veri kalitesi kilitli (DQS)",
+            "body": f"Son anlık görüntüde DQS {dqs.get('score')}; RiskGate yeni açılışı durduruyor.",
+        }
+    recon = system_health.reconcile_identity()
+    if recon.get("status") == "FAIL":
+        found["identity_reconciliation"] = {
+            "priority": "high",
+            "title": "Kart ↔ pozisyon mutabakatı FAIL",
+            "body": f"{len(recon.get('mismatches') or [])} uyuşmazlık: açık pozisyon, kart ya da karar kaydı birbirini tutmuyor.",
+        }
+
     today = now.strftime("%Y-%m-%d")
     for name, row in quota.usage().items():
         per_day = int(row.get("per_day") or 0)
