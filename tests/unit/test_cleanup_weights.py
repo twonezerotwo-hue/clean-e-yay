@@ -7,7 +7,7 @@ from packages.data.registry import loader
 def test_git_manifest_wins_when_env_unset(monkeypatch) -> None:
     monkeypatch.delenv("WEIGHTS_MANIFEST_PATH", raising=False)
     assert loader.weights_manifest_path() == loader.GIT_WEIGHTS_MANIFEST
-    assert loader.active_weights_version() == "1.17.0"
+    assert loader.active_weights_version() == "1.18.0"
 
 
 def test_env_override_still_wins(monkeypatch, tmp_path) -> None:

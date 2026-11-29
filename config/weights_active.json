@@ -1,7 +1,7 @@
 {
-  "version": "1.17.0",
-  "yaml_path": "config/weights_v1.17.0.yaml",
+  "version": "1.18.0",
+  "yaml_path": "config/weights_v1.18.0.yaml",
   "approved_by": "owner",
-  "approved_at": "2026-10-02T00:00:00+00:00",
-  "note": "K5 (owner, 2026-10-02): ağırlıkların tek kaynağı git. Lokal canlı ağırlık (1.17.0, önceden runtime'da 'auto') repoya alındı; iki ortam bu dosyayı okur. Değişiklik yalnız owner onayıyla (lokalde approve → config/ dosyaları → PR)."
+  "approved_at": "2026-11-29T00:00:00+00:00",
+  "note": "Owner kararı 29 Kasım 2026 (grup 9 K1 a): sentinel ağırlığı her rejimde 0, kalanlara oranla dağıtıldı; aylık yeniden ölçülür. Önceki: 1.17.0 (K5, 2026-10-02)."
 }
