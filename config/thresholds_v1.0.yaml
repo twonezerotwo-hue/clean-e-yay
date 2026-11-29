@@ -242,14 +242,12 @@ timeframe_risk:
   "1w":  { role: strategic,    risk_multiplier: 0.00, paper_execution: false, time_stop_hours: 0 }
 
 # TF-duyarlı SL/TP geometrisi — açılış-anı stop/target mesafelerini timeframe'in
-# gerçek volatilitesine (ATR) çapalar. enabled:false → mevcut compute_fixed_targets
-# birebir korunur (geri dönüş anında, risksiz). Faz B'de ayrı onayla true'ya çekilir.
+# gerçek volatilitesine (ATR) çapalar (enabled anahtarı 29 Kasım 2026'da kalktı).
 # ATR varsa: SL_mesafe = ATR × sl_atr_mult × tier.sl_mult, [sl_pct_floor, sl_pct_cap] kıstır
 # ATR yoksa: paper_trading.sl_pct[symbol] × tf scale × tier.sl_mult (dürüst fallback)
 # TP_mesafe = SL_mesafe × rr (her iki durumda).
 # Not: 15m rr=1.5, trade_economics.min_rr (1.5) ile dahili tutarlı.
 timeframe_targets:
-  enabled: true
   "15m": { sl_atr_mult: 1.0, rr: 1.5, sl_pct_floor: 0.005, sl_pct_cap: 0.020 }
   "1h":  { sl_atr_mult: 1.2, rr: 1.8, sl_pct_floor: 0.010, sl_pct_cap: 0.035 }
   "4h":  { sl_atr_mult: 1.5, rr: 2.0, sl_pct_floor: 0.015, sl_pct_cap: 0.050 }
@@ -260,7 +258,6 @@ timeframe_targets:
 # confirmation_signals bulunmayan eski replay snapshot'ları geriye dönük uyumlu
 # tutulur; canlı snapshot'larda bu alan her zaman üretilir.
 technical_entry_gate:
-  enabled: true
   # Sayi farkli gosterge GRUBUdur (momentum: MACD+RSI, trend: EMA dizilimi,
   # konum: VWAP); ayni grubun iki okumasi tek teyittir (owner karari 2026-10-30).
   min_confirmations: 2
@@ -466,7 +463,6 @@ paper_trading:
     XAUUSD: 0.03
     XAGUSD: 0.04
   tp_rr_ratio: 2.0
-  trailing_stop_enabled: true
 
 # Y-6 — Haber olay-çalışması (event study), SALT-GÖZLEM: haber damgası sonrası
 # N-bar ileri-getiri (kaynak × sentiment kovası) → "haberin edge'i var mı".
@@ -522,29 +518,11 @@ book_audit:
   concentration_pct_of_book: 0.30   # tek sembol kitabın %30'unu aşarsa yoğunlaşma dersi
   one_way_pct: 0.80                 # tek yön kitabın %80'ini aşarsa tek-yön dersi
   stack_min_timeframes: 2           # aynı sembol+yön ≥2 TF → kopya yığını dersi
-  # Aktif self-conflict guard: aynı sembolde zaten açık ZIT yöne yeni aday
-  # açılışını engeller (BRENT short+long tarzı kendine-karşı pozisyonu önler).
-  # 2026-06-30: AÇILDI (owner kararı). Yalnız KISITLAYICI — bu sistemde kasıtlı
-  # aynı-sembol hedge yok, dolayısıyla meşru karşı-örneği yoktur; en güvenli
-  # guard. Her kararda self_conflict_report gözlemlenir; yanlışsa false ile
-  # anında geri alınır (flag-rollback). NOT: canlı tick_worker'a yansıması için
-  # yeniden başlatma gerekir (AWS deploy worker'ları zaten restart eder).
-  self_conflict_guard:
-    enabled: true
-  # Aktif concentration guard: aynı sembolde zaten açık AYNI yöne yeni leg eklenmesini
-  # sınırlar (DODO 1h+4h gibi TEK sinyalin TF'lere kopyalanıp riski 2x'lemesi). book_
-  # audit yalnız "kopya yığını dersi" üretiyordu (observe-only, stack_min_timeframes);
-  # bu onu CANLI giriş kapısına terfi eder. G4 correlation cluster'ından FARKLI: G4
-  # equity'nin %30'unda tetikler (tek sembol için çok gevşek — DODO 2 leg = equity'nin
-  # %9'u, G4 hiç görmedi); bu guard tek-sembol yığınına sıkı sınır koyar. enabled default
-  # FALSE (shadow-first; her kararda concentration_report gözlemlenir, davranış değişmez).
-  # 2026-07-01: AÇILDI (owner kararı, Grup B). Yalnız KISITLAYICI — aynı-sinyalin
-  # TF'lere kopyalanıp riski 2x'lemesini (DODO 1h+4h −692) engeller; meşru karşı-örneği
-  # yok. Yanlışsa
-  # false ile anında geri alınır (flag-rollback). Canlı tick_worker restart gerekir
-  # (AWS deploy zaten restart eder).
+  # Self-conflict guard: aynı sembolde açık ZIT yöne yeni aday açılmaz (BRENT
+  # short+long). Concentration guard: aynı sembol+yönde açık leg varken yığın sınırı
+  # aşılırsa yeni leg bloklanır (DODO 1h+4h kopyası, −692). İkisi de yalnız kısıtlar;
+  # 29 Kasım 2026'dan beri bayraksız (kodda kalıcı, packages/decision/engine.py).
   concentration_guard:
-    enabled: true
     max_same_dir_legs: 1    # aynı sembol+yönde zaten ≥ bu kadar açık leg varsa yeni aday bloklanır (yığın 2'de başlar; stack_min_timeframes ile hizalı)
     max_symbol_pct: 0.05    # aynı sembol+yön açık exposure equity'nin bu oranını aşarsa blokla (G4 %30 cluster'ından çok daha sıkı)
 
@@ -787,14 +765,11 @@ technical:
 
   # Faz 2 — chop guard (yön kalitesi). ADX düşükse (gerçek trend yok) momentum
   # yönünü nötre çeker → chop'ta üretilen zayıf/sahte yön sinyalleri sönümlenir.
-  # enabled=false (varsayılan) → HİÇ etki yok, mevcut skor birebir. Açıkken:
-  # trendde (adx≥adx_chop_floor) çarpan 1.0 (dokunmaz); chop'ta skor mesafesi
+  # Trendde (adx≥adx_chop_floor) çarpan 1.0 (dokunmaz); chop'ta skor mesafesi
   # 50'ye doğru ×[chop_min_mult..1.0] kısılır. Yön ASLA çevrilmez, yalnız sönümler.
   # 2026-06-29: CANLIYA ALINDI (owner). Risk-azaltıcı (yalnız sönümler); fazla
-  # temkinli olursa chop_guard_multiplier loglarından görülür, enabled:false ile
-  # anında geri alınır. Öğrenme katmanı bunu OTOMATİK izlemez → manuel takip.
+  # temkinli olursa chop_guard_multiplier'dan görülür. 29 Kasım 2026'dan beri bayraksız.
   trend_quality:
-    enabled: true
     adx_chop_floor: 20.0
     chop_min_mult: 0.5
 
@@ -802,13 +777,11 @@ technical:
   # sönümler: exh_score≥exh_high (upside tükenmesi) iken long, ≤exh_low (downside
   # tükenmesi) iken short kovalaması 50'ye doğru kısılır. Momentum ters yöndeyse
   # (reversal'ı sürüyorsa) DOKUNMAZ; yön ASLA çevrilmez, size ASLA artmaz.
-  # enabled=false → etki yok; çarpan yine de gözlem (shadow) loglanır.
   # 2026-06-29: CANLIYA ALINDI (owner). Exhaustion artık volume climax + liquidity
   # sweep ile besleniyor (RSI+getiri'ye ek climax kanıtı). Risk-azaltıcı (yalnız
   # sönümler, yön çevirmez); fazla temkinli olursa exhaustion_guard_multiplier'dan
-  # görülür, enabled:false ile anında geri alınır. Öğrenme katmanı izlemez → manuel.
+  # görülür. 29 Kasım 2026'dan beri bayraksız.
   exhaustion_guard:
-    enabled: true
     exh_high: 70.0
     exh_low: 30.0
     exh_min_mult: 0.5
@@ -817,13 +790,10 @@ technical:
   # TERS yönü işaret ediyorsa touche yönünü ÇEVİRİR (oversold+bullish reversal →
   # LONG; overbought+bearish reversal → SHORT). Senin baştan beri aradığın "skor çok
   # düşünce fiyat dönebilir → long" mantığı. Yalnız reversal.bias teyit ederse (uç
-  # exhaustion tek başına yetmez). RİSK-YARATIR (counter-trend) → DEFAULT KAPALI;
-  # enabled OFF iken reversion_score gözlem (shadow) loglanır. Not: touche bir modül,
+  # exhaustion tek başına yetmez) ve yalnız TREND dışı rejimde. Not: touche bir modül,
   # consensus ağırlığında seyrelir → magnitude güçlü (diğer modüller sert karşı
-  # çıkmadıkça geçer); canlıya almadan önce shadow'da reversion_score izlenmeli ve
-  # ROADMAP'e göre ilk aşama manual_ready (oto-açma değil) düşünülmeli.
+  # çıkmadıkça geçer). 29 Kasım 2026'dan beri bayraksız.
   reversion:
-    enabled: true
     exh_rev_low: 20.0
     exh_rev_high: 80.0
     rev_magnitude: 25.0
@@ -870,12 +840,7 @@ trade_economics:
 # World State + Causal Intelligence — read-only context for reports. It does not
 # write shadow decisions or alter the live decision/risk path.
 causal_world:
-  enabled: true
   config_version: v1.0
-  world_state_enabled: true
-  geopolitical_enabled: true
-  statements_enabled: true
-  causal_graph_enabled: true
   source:
     official_bonus: 0.12
     rumor_cap: 0.25
@@ -894,28 +859,22 @@ causal_world:
   # Evidence-calibrated additions.  All heavy work is off-tick; calibrated
   # values are recommendations only (the apply path was removed 2026-11-22).
   archive:
-    enabled: true
     cadence_seconds: 300
     max_snapshots: 5000
     retention_days: 365
     material_change_epsilon: 0.02
   flow:
-    enabled: true
     real_flow_precedence: [REAL_FLOW, POSITIONING_PROXY, PRICE_FLOW_PROXY]
   expectations:
-    enabled: true
     min_consensus_confidence: 0.50
   calibration:
-    enabled: true
     min_samples: 8
     confidence_level: 0.95
     interval_seconds: 300
   interaction:
-    enabled: true
     weight: 0.15
     max_pairwise_events: 64
   replay:
-    enabled: true
     horizons: [15m, 1h, 4h, 1d]
   statement_authority:
     chair: 1.00
@@ -979,8 +938,8 @@ news_prepared_setups:
 
 # Faz 8 — Conflict Gate (spec v2.3 §28 devamı): eski decide_matrix önerisini
 # yeni Conflict Resolver'ın verdict'iyle, trade_profile bazlı KADEMELİ sıkılıkla
-# süzer (bkz. packages/decision/conflict_gate.py docstring). enabled=false (varsayılan) → her zaman fail-open, eski sistemin
-# açılış davranışı DEĞİŞMEZ. Owner'ın açık onayı olmadan etkisizdir.
+# süzer (bkz. packages/decision/conflict_gate.py docstring); enabled anahtarı 29 Kasım
+# 2026'da kalktı (26 Haziran'dan beri açıktı).
 # 2026-06-26: POSITION pilotu başlatıldı (owner onayı, ARCHITECTURE.md §7.5).
 # HARD_MANUAL hiçbir zaman otomatik açmaz — yalnızca manual_ready'e kuyruklar,
 # owner onaylamadan paper'a hiçbir şey girmez. YAML'da quote ZORUNLU, bare
@@ -991,7 +950,6 @@ news_prepared_setups:
 # CANDIDATE_OPEN açılır (gerçek tetiklenmiş + geçerli RR/size). Fazla-bloklama
 # riski kapı karşı-olgu defterinde izleniyor. SCALP/SWING henüz OFF.
 conflict_gate:
-  enabled: true
   profile_modes:
     SCALP: "OFF"
     INTRADAY: "HARD"
