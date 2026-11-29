@@ -190,6 +190,7 @@ def compute(events=None, now: datetime | None = None) -> dict:
         return bars_cache[sym]
 
     buckets: dict[str, dict] = {}
+    obs: list[tuple[str, str, float, float]] = []
     matured = 0
     pending = 0
     for ev in events:
@@ -210,14 +211,35 @@ def compute(events=None, now: datetime | None = None) -> dict:
                 pending += 1
                 continue
             matured += 1
-            key = f"{ev.get('source_family') or source}|{sentiment}"
-            b = buckets.setdefault(key, {"n": 0, "hits": 0, "sum_dir_return": 0.0})
-            b["n"] += 1
-            # yön-hizalı getiri: haber yukarı diyorsa +getiri iyi, aşağı diyorsa −
-            dir_return = fwd if d > 0 else -fwd
-            b["sum_dir_return"] += dir_return
-            if dir_return > 0:
-                b["hits"] += 1
+            obs.append((f"{ev.get('source_family') or source}|{sentiment}", sym, d, fwd))
+
+    # N6 (29 Kasım 2026): piyasa yönü ayıklanır. Düşen piyasada her "bearish" kovası
+    # tutuyordu ve 167 kovadan birinin %50'yi geçmesi genel hükmü PREDICTIVE
+    # yapıyordu. Kova hükmü artık sembolün bu penceredeki ortalama ileri
+    # getirisinden sapmaya (yön-hizalı fazla getiri) bakar; genel hüküm bütün
+    # gözlemlerin tek havuzlu sınamasıdır. Ham isabet ve ortalama raporda kalır.
+    sym_sum: dict[str, list[float]] = {}
+    for _key, sym, _d, fwd in obs:
+        sym_sum.setdefault(sym, []).append(fwd)
+    sym_mean = {s: sum(v) / len(v) for s, v in sym_sum.items()}
+    pooled_n = pooled_hits = 0
+    pooled_excess = 0.0
+    for key, sym, d, fwd in obs:
+        b = buckets.setdefault(key, {"n": 0, "hits": 0, "sum_dir_return": 0.0, "excess_hits": 0, "sum_excess": 0.0})
+        b["n"] += 1
+        # yön-hizalı getiri: haber yukarı diyorsa +getiri iyi, aşağı diyorsa −
+        sign = 1.0 if d > 0 else -1.0
+        dir_return = sign * fwd
+        b["sum_dir_return"] += dir_return
+        if dir_return > 0:
+            b["hits"] += 1
+        excess = sign * (fwd - sym_mean[sym])
+        b["sum_excess"] += excess
+        if excess > 0:
+            b["excess_hits"] += 1
+        pooled_n += 1
+        pooled_hits += excess > 0
+        pooled_excess += excess
 
     predictive = 0
     for b in buckets.values():
@@ -225,13 +247,23 @@ def compute(events=None, now: datetime | None = None) -> dict:
         b["avg_dir_return_pct"] = round(b["sum_dir_return"] / n, 4) if n else 0.0
         b["hit_rate"] = round(b["hits"] / n, 3) if n else None
         b["sum_dir_return"] = round(b["sum_dir_return"], 4)
-        if n >= min_n and (b["hit_rate"] or 0) > 0.5 and b["avg_dir_return_pct"] > 0:
+        b["avg_excess_pct"] = round(b.pop("sum_excess") / n, 4) if n else 0.0
+        b["excess_hit_rate"] = round(b.pop("excess_hits") / n, 3) if n else None
+        if n >= min_n and (b["excess_hit_rate"] or 0) > 0.5 and b["avg_excess_pct"] > 0:
             b["verdict"] = "PREDICTIVE"
             predictive += 1
         elif n >= min_n:
             b["verdict"] = "NO_EDGE"
         else:
             b["verdict"] = "INSUFFICIENT"
+    pooled = {
+        "n": pooled_n,
+        "excess_hit_rate": round(pooled_hits / pooled_n, 3) if pooled_n else None,
+        "avg_excess_pct": round(pooled_excess / pooled_n, 4) if pooled_n else None,
+    }
+    pooled_predictive = (
+        pooled_n >= min_n and (pooled["excess_hit_rate"] or 0) > 0.5 and (pooled["avg_excess_pct"] or 0) > 0
+    )
 
     table = {
         "generated_at": now.isoformat(),
@@ -245,7 +277,9 @@ def compute(events=None, now: datetime | None = None) -> dict:
         "matured": matured,
         "pending": pending,
         "buckets": dict(sorted(buckets.items())),
-        "global_verdict": "PREDICTIVE" if predictive else "UNPROVEN",
+        "pooled": pooled,
+        "predictive_buckets": predictive,
+        "global_verdict": "PREDICTIVE" if pooled_predictive else "UNPROVEN",
         "note": "SALT-GOZLEM: karara/agirliga dokunmaz; news gorunurlugu ayri owner karari",
     }
     p = _table_path()
