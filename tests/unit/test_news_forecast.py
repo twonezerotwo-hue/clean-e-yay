@@ -176,3 +176,25 @@ def test_stale_registry_impacts_are_reclassified_with_current_classifier(paths, 
                  llm_headlines=lambda: [])
     assert out["reclassified"] == 1
     assert "TEM" not in nf.load_forecasts()                            # "Sep·tem·ber" artık TEM değil
+
+
+def test_scorecard_reports_placebo_and_always_down(tmp_path, monkeypatch):
+    """N6: isabet plasebo (aynı yukarı payı) ve hep aşağı ile yan yana."""
+    import json
+
+    from packages.discovery import news_forecast as nf
+
+    led = tmp_path / "ledger.jsonl"
+    rows = (
+        [{"horizon_h": 4, "kind": "news", "strength": 60, "direction": "up", "outcome": "miss", "ret_pct": -1.0}] * 6
+        + [{"horizon_h": 4, "kind": "news", "strength": 60, "direction": "up", "outcome": "hit", "ret_pct": 1.0}] * 2
+        + [{"horizon_h": 4, "kind": "news", "strength": 60, "direction": "down", "outcome": "hit", "ret_pct": -1.0}] * 2
+    )
+    led.write_text("".join(json.dumps(r) + chr(10) for r in rows), encoding="utf-8")
+    monkeypatch.setenv("NEWS_FORECAST_LEDGER_PATH", str(led))
+    allrow = nf.scorecard()["horizons"]["4h"]["all"]
+    assert allrow["hit_rate"] == 0.4
+    assert allrow["up_share"] == 0.8
+    # gerçekleşen yukarı payı 0,2 → plasebo 0,8×0,2 + 0,2×0,8 = 0,32; hep aşağı 0,8
+    assert allrow["placebo_hit_rate"] == 0.32
+    assert allrow["always_down_hit_rate"] == 0.8
