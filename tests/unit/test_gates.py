@@ -132,3 +132,37 @@ def test_open_route_carries_session_attribution(monkeypatch):
         gate_cfg=_OFF, conflict_by_symbol={},
     )
     assert result.session_attribution == {"open_session_action": "fake", "open_session_size_multiplier": 1.0}
+
+
+def test_failed_precompute_blocks_hard_profiles_only(monkeypatch):
+    """K3: ön hesap hata verince sert kapılı profil (1h INTRADAY HARD) açmaz; OFF
+    profil (1d SWING) etkilenmez. Profil modları canlı yaml'dan."""
+    monkeypatch.setattr(gates.session_gate, "evaluate_open", lambda *a, **k: _FakeSessionGate(route="open"))
+    cfg = conflict_gate.load_config()
+    failed = conflict_gate.fail_closed_verdicts(["BTCUSD"])
+    assert cfg.profile_modes["INTRADAY"] == "HARD" and cfg.profile_modes["SWING"] == "OFF"
+    hard = gates.apply_gates(
+        _decision(timeframe="1h"), side="long", now=datetime.now(UTC), regime="trend",
+        gate_cfg=cfg, conflict_by_symbol=failed,
+    )
+    assert hard.route == "block"
+    off = gates.apply_gates(
+        _decision(timeframe="1d"), side="long", now=datetime.now(UTC), regime="trend",
+        gate_cfg=cfg, conflict_by_symbol=failed,
+    )
+    assert (off.route, off.effective_multiplier) == ("open", 1.0)
+    # Sembol listede yoksa (ör. matris dışı) eski davranış: açık geçer.
+    other = gates.apply_gates(
+        _decision(symbol="ETHUSD", timeframe="1h"), side="long", now=datetime.now(UTC), regime="trend",
+        gate_cfg=cfg, conflict_by_symbol=failed,
+    )
+    assert other.route == "open"
+
+
+def test_tick_marks_failed_precompute_degraded():
+    """Tick kaynağında hata dalı fail_closed_verdicts kullanır ve sebebi yazar."""
+    from pathlib import Path
+
+    src = (Path(__file__).resolve().parents[2] / "apps" / "tick_worker" / "main.py").read_text(encoding="utf-8")
+    assert "conflict_gate.fail_closed_verdicts(MATRIX_SYMBOLS)" in src
+    assert '"conflict_gate:precompute_failed"' in src

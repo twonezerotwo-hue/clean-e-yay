@@ -473,6 +473,7 @@ async def run_once() -> None:
         # (varsayılan) ise hiçbir şey hesaplanmaz, davranış değişmez (fail-open).
         gate_cfg = conflict_gate.load_config()
         conflict_by_symbol: dict[str, dict] = {}
+        conflict_precompute_failed = False
         if gate_cfg.enabled:
             try:
                 gate_views = agent_pipeline.build_agent_matrix(MATRIX_SYMBOLS, risk_action=_risk.action)
@@ -483,8 +484,11 @@ async def run_once() -> None:
                             gv, fingerprint=None, risk_action=_risk.action, dqs_status=snap.quality.status
                         )
             except Exception:
-                log.exception("conflict gate precompute failed (tick devam ediyor, fail-open)")
-                conflict_by_symbol = {}
+                # K3 (29 Kasım 2026): hata turunda kapı kapalı geçer — sert kapılı
+                # profillerde yeni açılış yok; sebep heartbeat'te (DEGRADED).
+                log.exception("conflict gate precompute failed — bu tur sert kapılı profillerde açılış yok")
+                conflict_by_symbol = conflict_gate.fail_closed_verdicts(MATRIX_SYMBOLS)
+                conflict_precompute_failed = True
 
         # Keep the ticket linked while the same signal is already open; a
         # duplicate-open rejection must not make the position's ticket vanish.
@@ -823,11 +827,14 @@ async def run_once() -> None:
         reasons.extend(f"provider_optional:{n}" for n in opt_providers)
         if observer_failed:
             reasons.append("observer:ticket_notification")
+        if conflict_precompute_failed:
+            reasons.append("conflict_gate:precompute_failed")
         degraded = (
             str(snap.quality.status) in {"BLOCKED", "DEGRADED"}
             or bool(halts)
             or bool(crit_providers)
             or observer_failed
+            or conflict_precompute_failed
         )
         t_end = time.monotonic()
         _log_stage_timings(t0, t_snap, t_decide, t_commit, t_end)
