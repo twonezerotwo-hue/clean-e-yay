@@ -561,6 +561,18 @@ def scorecard(max_rows: int | None = None) -> dict:
         out = {"n": len(items), "hits": hits, "misses": misses,
                "hit_rate": round(hits / n, 3) if n else None,
                "avg_ret_pct": round(sum(returns) / len(returns), 3) if returns else None}
+        # N6 (29 Kasım 2026): isabet tek başına yanıltıyor — öngörülerin çoğu
+        # "yukarı" ve piyasa düşerken bir rastgele tahminci de aynı oranı tutturur.
+        # Plasebo: aynı yukarı payıyla rastgele yön veren tahmincinin beklenen isabeti;
+        # hep aşağı: her zaman "aşağı" diyenin isabeti. İkisi de aynı karar satırlarında.
+        decided = [r for r in items if r.get("outcome") in ("hit", "miss")
+                   and r.get("direction") in ("up", "down")]
+        if decided:
+            up = sum(1 for r in decided if r["direction"] == "up") / len(decided)
+            real_up = sum(1 for r in decided if (r["direction"] == "up") == (r["outcome"] == "hit")) / len(decided)
+            out["up_share"] = round(up, 3)
+            out["placebo_hit_rate"] = round(up * real_up + (1 - up) * (1 - real_up), 3)
+            out["always_down_hit_rate"] = round(1 - real_up, 3)
         # Keep the established response shape for old consumers when there
         # are no expirations, while exposing terminally lost observations as
         # soon as they occur.
@@ -580,7 +592,8 @@ def scorecard(max_rows: int | None = None) -> dict:
             },
         }
     return {"resolved_total": len(rows), "horizons": by_h,
-            "note": "Az örnekte oran gürültülüdür; öngörü karara bağlanmaz (owner kararı gerekir)."}
+            "note": "Az örnekte oran gürültülüdür; isabeti plasebo ve hep aşağı ile kıyasla. "
+                    "Öngörü karara bağlanmaz (owner kararı gerekir)."}
 
 
 # ---------------------------------------------------------------------------
