@@ -789,15 +789,19 @@ def _catalyst_answer(ctx: dict) -> tuple[str, list[str]]:
 
 
 def _tickets_answer(ctx: dict | None = None) -> tuple[str, list[str]]:
-    # Lazy import — router-level cache; chat'i sıkı bağımlı yapmaz.
+    # Kartlar tick worker'ın yazdığı data/runtime/tickets.json'dan (ekranla aynı
+    # kaynak). Eskiden var olmayan bir router değişkenini içe aktarıyordu: cevap
+    # her zaman "aktif kart yok" oluyordu.
     try:
-        from apps.api.routers.paper_trading import _LAST_TICKETS as tickets
+        from packages.paper import ticket
+
+        tickets = list((ticket.load_last() or {}).get("tickets") or [])
     except Exception:
         tickets = []
-    active = [t for t in (tickets or []) if t.get("status") == "active"]
+    active = [t for t in tickets if t.get("status") == "active"]
     if not active:
         msg = (
-            "Şu an broker'a gidecek aktif Trade Ticket yok — yeni bir sinyal ya "
+            "Şu an aktif Trade Ticket (kâğıt işlem kartı) yok — yeni bir sinyal ya "
             "gate'lere takıldı ya da yön eşiğini aşamadı."
         )
         # Pozisyon var ama ticket yok → görünür çelişkiyi açıkla.
