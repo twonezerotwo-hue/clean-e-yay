@@ -117,7 +117,10 @@ def _provider_summary(
     }
     # BLS is additive evidence only while causal decision application is off;
     # its public endpoint status must not inherit a quote fallback's severity.
-    always_observation = {"macro_bls", "calendar_web"}  # calendar_web: doğrulanmamış beklenti gözlemi
+    # calendar_web: doğrulanmamış beklenti gözlemi. options_deribit: tick'in opsiyonel
+    # sağlayıcısı (S1-4); erişim sorunu tick'i DEGRADED yapmıyordu ama API'yi
+    # sürekli "degraded" gösteriyordu (29 Kasım 2026: iki görünüm hizalandı).
+    always_observation = {"macro_bls", "calendar_web", "options_deribit"}
     for name, info in (provider_status or {}).items():
         raw = info.get("status") if isinstance(info, dict) else info
         st = str(raw or "unknown").lower()
