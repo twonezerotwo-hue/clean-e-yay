@@ -325,7 +325,7 @@ def get_tf_targets() -> dict:
         },
     }
     return {
-        "enabled": te.tf_targets_enabled(),
+        "enabled": True,  # 29 Kasım 2026: timeframe_targets bayrağı kalktı
         "guardrail": {
             k: {"min": v[0], "max": v[1]}
             for k, v in tf_target_store.GUARDRAIL.items()
@@ -498,7 +498,7 @@ def get_conflict_gate_validation() -> dict:
     kaydedilmiş shadow gözlemindeki Conflict Resolver verdict'iyle eşleştirilip
     trade_profile bazında route (open/open_reduced/manual_ready/block) başına
     gerçek win-rate/avg_pnl gösterir. Read-only; karar zincirini etkilemez —
-    profil aktivasyon kararına (conflict_gate.enabled) veri sağlar."""
+    profil aktivasyon kararına veri sağlar."""
     return conflict_gate_backtest.validation_report()
 
 
@@ -545,8 +545,7 @@ def get_calibration_jumps() -> dict:
 
 @router.get("/learning/conflict-gate-status")
 def get_conflict_gate_status() -> dict:
-    """Faz 8 — Conflict Gate'in şu anki config durumu (enabled + profil bazlı
-    mod tablosu). Read-only; sadece config'i yansıtır, karar zincirine etkisi
-    yoktur (etki zaten enabled flag'i ile koşullu — bkz. packages/decision/gates.py)."""
+    """Faz 8 — Conflict Gate'in profil bazlı mod tablosu (read-only). "enabled"
+    alanı 29 Kasım 2026'dan beri hep true (kapı bayrağı kalktı)."""
     cfg = conflict_gate.load_config()
-    return {"enabled": cfg.enabled, "profile_modes": cfg.profile_modes}
+    return {"enabled": True, "profile_modes": cfg.profile_modes}

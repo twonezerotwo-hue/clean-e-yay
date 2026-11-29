@@ -1,6 +1,7 @@
 """Conflict Gate — eski decide_matrix önerisini yeni Conflict Resolver'ın
-verdict'i ile birleştirir. Saf fonksiyon, I/O yok. Varsayılan: enabled=false
-(inert) — owner ayrı onay verene kadar mevcut paper-açma davranışı değişmez.
+verdict'i ile birleştirir. Saf fonksiyon, I/O yok. Profil modları
+thresholds.conflict_gate.profile_modes'ta (enabled anahtarı 29 Kasım 2026'da kalktı;
+26 Haziran'dan beri açıktı).
 
 Bu modül ESKİ sistemin zaten önerdiği açılışı trade_profile bazlı kademeli
 sıkılıkla süzer/küçültür/bloklar. (Yeni sistemin kendi girişlerini manual_ready'e
@@ -34,7 +35,6 @@ _VALID_MODES = {"OFF", "SOFT", "SOFT_PLUS", "HARD", "HARD_MANUAL"}
 
 @dataclass(frozen=True)
 class ConflictGateConfig:
-    enabled: bool = False
     profile_modes: dict[str, str] = field(default_factory=lambda: dict(_DEFAULT_PROFILE_MODES))
 
 
@@ -42,7 +42,7 @@ def load_config() -> ConflictGateConfig:
     c = load_thresholds().get("conflict_gate") or {}
     modes = dict(_DEFAULT_PROFILE_MODES)
     modes.update({k: v for k, v in (c.get("profile_modes") or {}).items() if v in _VALID_MODES})
-    return ConflictGateConfig(enabled=bool(c.get("enabled", False)), profile_modes=modes)
+    return ConflictGateConfig(profile_modes=modes)
 
 
 @dataclass(frozen=True)
@@ -62,11 +62,11 @@ def evaluate(
 ) -> GateResult:
     """Eski sistemin (action, size) önerisini yeni Conflict Resolver'ın verdict'iyle süzer.
 
-    Fail-open: `cfg.enabled` false, `trade_profile` None, veya profil bilinmiyorsa
+    Fail-open: `trade_profile` None veya profil bilinmiyorsa
     her zaman `_INERT` döner — eski sistemin davranışı değişmez.
     """
     cfg = cfg or load_config()
-    if not cfg.enabled or not trade_profile:
+    if not trade_profile:
         return _INERT
 
     mode = cfg.profile_modes.get(trade_profile, "OFF")

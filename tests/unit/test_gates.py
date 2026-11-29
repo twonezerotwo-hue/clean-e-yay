@@ -28,8 +28,7 @@ def _decision(symbol="BTCUSD", timeframe="1d", risk_action="HOLD"):
     return SimpleNamespace(symbol=symbol, timeframe=timeframe, risk=SimpleNamespace(action=risk_action))
 
 
-_OFF = conflict_gate.ConflictGateConfig(enabled=False)
-_ON = conflict_gate.ConflictGateConfig(enabled=True)
+_ON = conflict_gate.ConflictGateConfig()
 
 
 def test_session_block_short_circuits_before_conflict_gate(monkeypatch):
@@ -39,15 +38,6 @@ def test_session_block_short_circuits_before_conflict_gate(monkeypatch):
         gate_cfg=_ON, conflict_by_symbol={"BTCUSD": {"conflict_final_action": conflict_resolver.CANDIDATE_OPEN}},
     )
     assert result.route == "block"
-
-
-def test_session_open_conflict_gate_off_is_inert(monkeypatch):
-    monkeypatch.setattr(gates.session_gate, "evaluate_open", lambda *a, **k: _FakeSessionGate(route="open"))
-    result = gates.apply_gates(
-        _decision(), side="long", now=datetime.now(UTC),
-        gate_cfg=_OFF, conflict_by_symbol={"BTCUSD": {"conflict_final_action": conflict_resolver.BLOCKED}},
-    )
-    assert (result.route, result.effective_multiplier) == ("open", 1.0)
 
 
 def test_conflict_gate_blocks_after_session_allows(monkeypatch):
@@ -63,7 +53,6 @@ def test_conflict_gate_blocks_after_session_allows(monkeypatch):
 def test_no_trade_conflict_uses_timeframe_profile_to_block_live_entry(monkeypatch):
     monkeypatch.setattr(gates.session_gate, "evaluate_open", lambda *a, **k: _FakeSessionGate(route="open"))
     cfg = conflict_gate.ConflictGateConfig(
-        enabled=True,
         profile_modes={"INTRADAY": "HARD"},
     )
     result = gates.apply_gates(
@@ -77,7 +66,6 @@ def test_no_trade_conflict_uses_timeframe_profile_to_block_live_entry(monkeypatc
 def test_missing_conflict_precompute_stays_fail_open(monkeypatch):
     monkeypatch.setattr(gates.session_gate, "evaluate_open", lambda *a, **k: _FakeSessionGate(route="open"))
     cfg = conflict_gate.ConflictGateConfig(
-        enabled=True,
         profile_modes={"INTRADAY": "HARD"},
     )
     result = gates.apply_gates(
@@ -105,7 +93,7 @@ def test_session_manual_ready_wins_reason_over_conflict_gate(monkeypatch):
     )
     result = gates.apply_gates(
         _decision(), side="long", now=datetime.now(UTC),
-        gate_cfg=_OFF, conflict_by_symbol={},
+        gate_cfg=_ON, conflict_by_symbol={},
     )
     assert result.route == "manual_ready"
     assert result.reason == "market_session_closing_window"
@@ -129,6 +117,6 @@ def test_open_route_carries_session_attribution(monkeypatch):
     monkeypatch.setattr(gates.session_gate, "evaluate_open", lambda *a, **k: _FakeSessionGate(route="open"))
     result = gates.apply_gates(
         _decision(), side="long", now=datetime.now(UTC),
-        gate_cfg=_OFF, conflict_by_symbol={},
+        gate_cfg=_ON, conflict_by_symbol={},
     )
     assert result.session_attribution == {"open_session_action": "fake", "open_session_size_multiplier": 1.0}

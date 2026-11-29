@@ -729,36 +729,12 @@ def test_canonical_outcome_carries_excursions():
     assert o.mfe_pct == 2.0
 
 
-# ── TF-targets toggle (open_position SL/TP motoru seçimi) ────────────────────
+# ── TF-targets (open_position SL/TP motoru) ─────────────────────────────────
 
-def test_open_position_uses_fixed_when_tf_targets_disabled(monkeypatch):
-    """timeframe_targets.enabled=false → eski compute_fixed_targets davranışı.
-
-    NOT: lifecycle.open_position `tf_targets_enabled`'ı KENDİ namespace'inden
-    çağırır; bu yüzden patch lifecycle modülüne yapılmalı (te'ye değil). Aksi
-    halde global default'a bağımlı kalır — testi hermetik tutar.
-    """
+def test_open_position_uses_tf_targets(monkeypatch):
+    """ATR verilince compute_tf_targets geometrisi."""
     import packages.paper.lifecycle as lc
     from packages.paper.state import PaperState
-    monkeypatch.setattr(lc, "tf_targets_enabled", lambda: False)
-    state = PaperState(
-        equity_usd=100000.0, peak_equity_usd=100000.0,
-        open_positions=[], recent_trades=[],
-    )
-    pos = lc.open_position(
-        state, symbol="BTCUSD", side="long", entry_price=100000.0,
-        size_multiplier=1.0, predicted_confidence=0.30,
-        timeframe="15m", atr=200.0,  # ATR verilse de fixed yolunda yok sayılır
-    )
-    # MODERATE tier: sl_pct = 0.04 × 0.7 = 0.028 → SL = 100000×(1-0.028) = 97200
-    assert abs(pos.sl - 97200.0) < 0.5
-
-
-def test_open_position_uses_tf_targets_when_enabled(monkeypatch):
-    """timeframe_targets.enabled=true + ATR → compute_tf_targets devreye girer."""
-    import packages.paper.lifecycle as lc
-    from packages.paper.state import PaperState
-    monkeypatch.setattr(lc, "tf_targets_enabled", lambda: True)
     state = PaperState(
         equity_usd=100000.0, peak_equity_usd=100000.0,
         open_positions=[], recent_trades=[],

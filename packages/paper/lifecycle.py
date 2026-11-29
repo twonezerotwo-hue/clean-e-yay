@@ -23,10 +23,8 @@ from packages.paper.signal_identity import build_audit_id
 from packages.paper.state import PaperState, Position, Trade, utc_iso
 from packages.risk import halt as halt_store
 from packages.risk.trade_economics import (
-    compute_fixed_targets,
     compute_structural_targets,
     compute_tf_targets,
-    tf_targets_enabled,
     tf_trail_mult,
     tf_trailing_mults,
 )
@@ -135,24 +133,15 @@ def canonical_targets(
         if structural.sl_basis != "invalid":
             targets = structural
     if targets is None:
-        if tf_targets_enabled():
-            targets = compute_tf_targets(
-                symbol,
-                side,
-                entry_price,
-                timeframe=timeframe,
-                atr=atr,
-                predicted_confidence=predicted_confidence,
-                manual=manual,
-            )
-        else:
-            targets = compute_fixed_targets(
-                symbol,
-                side,
-                entry_price,
-                predicted_confidence=predicted_confidence,
-                manual=manual,
-            )
+        targets = compute_tf_targets(
+            symbol,
+            side,
+            entry_price,
+            timeframe=timeframe,
+            atr=atr,
+            predicted_confidence=predicted_confidence,
+            manual=manual,
+        )
     return targets
 
 
@@ -270,10 +259,8 @@ def open_position(
     # decide_for_symbol'da uygulanır; burası açılan pozisyonun risk profilini biçer.
     # MANUEL (owner) emir: kademe çarpanı uygulanmaz; boyutu owner belirler.
     tier = conviction.tier_for(None) if manual else conviction.tier_for(predicted_confidence)
-    # SL/TP motoru seçimi: thresholds.timeframe_targets.enabled true ise TF-duyarlı
-    # compute_tf_targets (ATR-çapalı + floor/cap; ATR yoksa TF-ölçekli fallback);
-    # false ise mevcut compute_fixed_targets (sembol-bazlı sabit-% + tier). Geri
-    # dönüş tek flag ile — bozulma yok.
+    # SL/TP motoru: TF-duyarlı compute_tf_targets (ATR-çapalı + floor/cap; ATR yoksa
+    # TF-ölçekli fallback).
     # P2 parça-2 — YAPISAL stop yerleşimi (flag default OFF → aşağıdaki ATR motoru,
     # bayt-aynı). Açıkken sl = son N-bar dip/tepe (owner "son dip altı"); yapı
     # geçersiz/bar yok → ATR motoruna düşer (uydurma seviye yok).

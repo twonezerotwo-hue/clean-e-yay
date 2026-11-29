@@ -44,7 +44,7 @@ def _snap(status="OK", signals=(("macd_histogram_positive", "bullish"), ("ema_st
 def _eval(d, snap, **kw):
     args = dict(
         snap=snap, setups=[], prices={"XAGUSD": 31.0}, verified_flags={"XAGUSD": True}, now=NOW,
-        regime=SimpleNamespace(label="NEUTRAL"), gate_cfg=SimpleNamespace(enabled=False), conflict_by_symbol={},
+        regime=SimpleNamespace(label="NEUTRAL"), gate_cfg=SimpleNamespace(profile_modes={}), conflict_by_symbol={},
     )
     args.update(kw)
     return final_gate.evaluate(d, **args)

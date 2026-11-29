@@ -465,22 +465,20 @@ async def run_once() -> None:
             log.exception("olay-sonrası takip başarısız — tick devam ediyor")
 
         # Faz 8 — Conflict Gate: eski sistemin önerisini yeni Conflict Resolver'ın
-        # verdict'iyle, trade_profile bazlı kademeli sıkılıkla süzer. enabled=false
-        # (varsayılan) ise hiçbir şey hesaplanmaz, davranış değişmez (fail-open).
+        # verdict'iyle, trade_profile bazlı kademeli sıkılıkla süzer.
         gate_cfg = conflict_gate.load_config()
         conflict_by_symbol: dict[str, dict] = {}
-        if gate_cfg.enabled:
-            try:
-                gate_views = agent_pipeline.build_agent_matrix(MATRIX_SYMBOLS, risk_action=_risk.action)
-                for gv in gate_views:
-                    gv_symbol = getattr(gv, "symbol", None)
-                    if gv_symbol:
-                        conflict_by_symbol[gv_symbol] = setup_conflict.evaluate_symbol(
-                            gv, fingerprint=None, risk_action=_risk.action, dqs_status=snap.quality.status
-                        )
-            except Exception:
-                log.exception("conflict gate precompute failed (tick devam ediyor, fail-open)")
-                conflict_by_symbol = {}
+        try:
+            gate_views = agent_pipeline.build_agent_matrix(MATRIX_SYMBOLS, risk_action=_risk.action)
+            for gv in gate_views:
+                gv_symbol = getattr(gv, "symbol", None)
+                if gv_symbol:
+                    conflict_by_symbol[gv_symbol] = setup_conflict.evaluate_symbol(
+                        gv, fingerprint=None, risk_action=_risk.action, dqs_status=snap.quality.status
+                    )
+        except Exception:
+            log.exception("conflict gate precompute failed (tick devam ediyor, fail-open)")
+            conflict_by_symbol = {}
 
         # Keep the ticket linked while the same signal is already open; a
         # duplicate-open rejection must not make the position's ticket vanish.

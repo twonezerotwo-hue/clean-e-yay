@@ -3,8 +3,7 @@
 Simülasyon canlı zincirin ÇEKİRDEĞİNİ birebir kullanır (kopya yok → sapma yok):
 teknik motor `build_timeframe_result`, kalibrasyon `predict_calibrated_tf`,
 EV formülü `decision.engine._expected_value` (+ aynı rr/cost config'i),
-SL/TP motoru `compute_tf_targets`/`compute_fixed_targets` (lifecycle ile aynı
-flag dalı). Canlı zincirden BİLİNÇLİ farklar (discovery-lite): haber/sentinel/
+SL/TP motoru `compute_tf_targets` (lifecycle ile aynı). Canlı zincirden BİLİNÇLİ farklar (discovery-lite): haber/sentinel/
 quantum/rotasyon modül skorları girmez (aday sembolde haber sembol-filtresi
 zaten nötr kalırdı), mistake-memory girmez (yeni sembolün geçmişi yok),
 portföy-durum kapıları girmez (ölçülen ANALİZ hükmü, kitap durumu değil).
@@ -44,9 +43,7 @@ from packages.learning.calibration_store import (
     raw_confidence_from_score,
 )
 from packages.risk.trade_economics import (
-    compute_fixed_targets,
     compute_tf_targets,
-    tf_targets_enabled,
 )
 
 TFS = ("1h", "4h", "1d")
@@ -256,14 +253,11 @@ def _analyze(
 
     entry = float(per_tf[entry_tf]["last_close"])
     atr = per_tf[entry_tf].get("atr")
-    # SL/TP: lifecycle ile aynı flag dalı (tf_targets açıksa TF-aware motor).
-    if tf_targets_enabled():
-        targets = compute_tf_targets(
-            symbol, "long", entry, timeframe=entry_tf, atr=atr,
-            predicted_confidence=cal,
-        )
-    else:
-        targets = compute_fixed_targets(symbol, "long", entry, predicted_confidence=cal)
+    # SL/TP: lifecycle ile aynı TF-aware motor.
+    targets = compute_tf_targets(
+        symbol, "long", entry, timeframe=entry_tf, atr=atr,
+        predicted_confidence=cal,
+    )
 
     result.update({
         "verdict": "WOULD_OPEN_LONG",

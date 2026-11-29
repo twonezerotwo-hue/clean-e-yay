@@ -76,7 +76,7 @@ def validation_report(
     rows = outcomes if outcomes is not None else drop_execution_anomalies(outcomes_from_state())
     index = _load_setup_conflict_index(shadow_path or DEFAULT_SHADOW_PATH)
     base_modes = profile_modes or conflict_gate.load_config().profile_modes
-    cfg = conflict_gate.ConflictGateConfig(enabled=True, profile_modes=dict(base_modes))
+    cfg = conflict_gate.ConflictGateConfig(profile_modes=dict(base_modes))
 
     buckets: dict[str, dict[str, list[CanonicalOutcome]]] = defaultdict(lambda: defaultdict(list))
     unmatched = 0

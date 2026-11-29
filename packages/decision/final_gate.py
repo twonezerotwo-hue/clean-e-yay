@@ -77,8 +77,6 @@ def technical_confirmation_ready(
     try:
         from packages.data.registry.loader import load_thresholds
         cfg = load_thresholds().get("technical_entry_gate") or {}
-        if not bool(cfg.get("enabled", True)):
-            return True, None
     except Exception:
         cfg = {}
     signals = list(signals or [])

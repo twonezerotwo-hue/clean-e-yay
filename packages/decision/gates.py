@@ -110,8 +110,7 @@ def apply_gates(
     conflict_by_symbol: dict[str, dict],
 ) -> GateDecision:
     """Bir (symbol, timeframe) kararı için session_gate + Conflict Gate'i sırayla
-    uygular ve tek bir rotalama kararı döner. `gate_cfg.enabled=False` ise
-    Conflict Gate her zaman inert'tir (fail-open) — eski davranış değişmez."""
+    uygular ve tek bir rotalama kararı döner."""
     gate = _apply_session_gate(d, side=side, now=now)
     if gate.route == "block":
         return _BLOCK

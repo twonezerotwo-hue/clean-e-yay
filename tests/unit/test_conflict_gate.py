@@ -1,23 +1,11 @@
-"""Faz 8 — conflict_gate.py guard testleri (INERT by default).
-
-enabled=false (varsayılan) olduğu sürece evaluate() her zaman "open", 1.0
-döner — eski sistemin açılış davranışı değişmez. Aktif olduğunda her
-trade_profile için kademeli sıkılık (OFF/SOFT/SOFT_PLUS/HARD/HARD_MANUAL)
-uygulanır.
+"""Faz 8 — conflict_gate.py testleri: her trade_profile için kademeli sıkılık
+(OFF/SOFT/SOFT_PLUS/HARD/HARD_MANUAL); profil yoksa/bilinmiyorsa açık geçer.
 """
 from __future__ import annotations
 
 from packages.decision import conflict_gate, conflict_resolver
 
-_ON = conflict_gate.ConflictGateConfig(enabled=True)
-_OFF = conflict_gate.ConflictGateConfig(enabled=False)
-
-
-def test_disabled_by_default_is_inert():
-    r = conflict_gate.evaluate(
-        trade_profile="POSITION", conflict_final_action=conflict_resolver.BLOCKED, cfg=_OFF
-    )
-    assert (r.route, r.effective_multiplier) == ("open", 1.0)
+_ON = conflict_gate.ConflictGateConfig()
 
 
 def test_none_trade_profile_is_inert_even_when_enabled():
@@ -26,7 +14,7 @@ def test_none_trade_profile_is_inert_even_when_enabled():
 
 
 def test_unknown_profile_fails_open():
-    cfg = conflict_gate.ConflictGateConfig(enabled=True, profile_modes={})
+    cfg = conflict_gate.ConflictGateConfig(profile_modes={})
     r = conflict_gate.evaluate(trade_profile="MYSTERY", conflict_final_action=conflict_resolver.BLOCKED, cfg=cfg)
     assert (r.route, r.effective_multiplier) == ("open", 1.0)
 
@@ -111,7 +99,6 @@ def test_load_config_reflects_shipped_position_pilot():
     # SCALP/SWING hâlâ OFF. Bu test config/thresholds değiştiğinde bilinçli
     # güncellenmeli; sürpriz drift'i yakalar.
     cfg = conflict_gate.load_config()
-    assert cfg.enabled is True
     assert cfg.profile_modes == {
         "SCALP": "OFF",
         "INTRADAY": "HARD",
