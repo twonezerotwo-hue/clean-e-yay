@@ -386,7 +386,6 @@ def build_shadow(
     state: WorldStateSnapshot,
     symbols: Iterable[str],
     *,
-    enabled: bool | None = None,
     technicals: Mapping[str, object] | None = None,
     prices: Mapping[str, object] | Iterable[object] | None = None,
     volatility: Mapping[str, object] | None = None,
@@ -395,13 +394,6 @@ def build_shadow(
 ) -> CausalShadow:
     symbols = tuple(str(symbol) for symbol in symbols)
     config = load_thresholds().get("causal_world") or {}
-    active = (
-        bool(config.get("enabled", True) and config.get("causal_graph_enabled", True))
-        if enabled is None
-        else bool(enabled)
-    )
-    if not active:
-        return CausalShadow(state.generated_at, False, state.to_dict(), warnings=("disabled",))
     factors, edges = _propagate(state, config)
     impacts = tuple(_impact(symbol, factors, state, technicals, prices) for symbol in symbols)
     consensus: list[dict[str, object]] = []

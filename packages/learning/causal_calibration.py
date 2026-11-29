@@ -215,8 +215,6 @@ def run_if_due(*, now: datetime | None = None, force: bool = False) -> dict[str,
     """
     now = now or datetime.now(UTC)
     cfg = _cfg()
-    if not bool(cfg.get("enabled", True)):
-        return {"status": "DISABLED", "raw_rows": 0, "eligible_rows": 0}
     path = _path()
     try:
         interval = max(0.0, float(cfg.get("interval_seconds", 300) or 300))

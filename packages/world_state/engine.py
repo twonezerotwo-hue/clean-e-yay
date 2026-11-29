@@ -846,12 +846,6 @@ def build(snapshot: MarketSnapshot, *, now: datetime | None = None) -> WorldStat
     """Create the additive world-state view from one existing snapshot."""
     current = (now or datetime.now(UTC)).astimezone(UTC)
     config = load_thresholds().get("causal_world") or {}
-    if not config.get("enabled", True) or not config.get("world_state_enabled", True):
-        return WorldStateSnapshot(
-            generated_at=current,
-            data_quality="DISABLED",
-            missing_inputs=("world_state_disabled",),
-        )
     rotation = snapshot.rotation
     flow_observations, flow_state = _flow_observations(snapshot, rotation, current)
     flows = {
@@ -882,7 +876,7 @@ def build(snapshot: MarketSnapshot, *, now: datetime | None = None) -> WorldStat
     treasury = flows["treasury"]
     credit_flow = flows["credit"]
     credit_stress = _clamp(-credit_flow) if credit_flow is not None else None
-    events = _geo_events(snapshot, current, config) if config.get("geopolitical_enabled", True) else ()
+    events = _geo_events(snapshot, current, config)
     from packages.discovery import build_world_candidates
     from packages.physical import build_assessments as build_physical_assessments
     from packages.scenarios import build_report as build_scenario_report
@@ -892,8 +886,8 @@ def build(snapshot: MarketSnapshot, *, now: datetime | None = None) -> WorldStat
     physical_commodity = build_physical_assessments(graph_context)
     scenario_report = build_scenario_report(events).to_dict()
     asset_discovery = build_world_candidates(graph_context, scenario_report)
-    statements = _statements(snapshot, current, config) if config.get("statements_enabled", True) else ()
-    macro_surprises = _macro_surprises(snapshot, current, config) if config.get("statements_enabled", True) else ()
+    statements = _statements(snapshot, current, config)
+    macro_surprises = _macro_surprises(snapshot, current, config)
     expectations = _expectations(snapshot, statements, current)
     interactions = _event_interactions(events, macro_surprises)
     geo = _mean([e.severity * e.source_confidence for e in events if e.confirmed_action])

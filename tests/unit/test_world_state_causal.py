@@ -276,13 +276,6 @@ def test_causal_shadow_forecasts_are_additive_and_not_decision_inputs():
     assert all(row["method"] == "normal_approximation_shadow_v1" for row in shadow.forecasts)
 
 
-def test_causal_shadow_can_be_disabled_without_side_effects():
-    world = build(_snapshot())
-    shadow = build_shadow(world, ["BTCUSD"], enabled=False)
-    assert shadow.enabled is False
-    assert shadow.impacts == ()
-
-
 def test_technical_timing_is_observational_and_separate_from_thesis():
     world = build(_snapshot())
     technicals = {
