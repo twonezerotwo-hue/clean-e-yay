@@ -1,0 +1,82 @@
+version: 1.18.0
+created_at: '2026-11-29'
+description: >-
+  Owner kararı 29 Kasım 2026 (revizyon grup 9, K1 a): sentinel her rejimde 0;
+  ağırlığı kalan modüllere oranla dağıtıldı (1.17.0'dan). Ölçüm 30 Ekim–29 Kasım
+  karar kayıtları, bar başına bir örnek (18.432): sentinel isabeti 15m %45,8, 1h %44,2,
+  4h %37,3, 1d %37,7; sentinel'siz aday 15m %48,7→52,7, 1h %54,1→57,9, 4h %51,2→59,9,
+  1d %70,1→71,8 (gün kümeli %95 +2,5/+6,1 puan). Tek düşüş ayı; aylık yeniden ölçülür.
+regimes:
+  OFFENSIVE:
+    touche: 0.4999
+    fundamental: 0.1667
+    news: 0.1667
+    sentinel: 0.0
+    quantum: 0.1667
+  NEUTRAL:
+    touche: 0.4373
+    fundamental: 0.2626
+    news: 0.1801
+    sentinel: 0.0
+    quantum: 0.12
+  DEFENSIVE:
+    touche: 0.4
+    fundamental: 0.2667
+    news: 0.2
+    sentinel: 0.0
+    quantum: 0.1333
+  CRISIS:
+    touche: 0.3637
+    fundamental: 0.2727
+    news: 0.1818
+    sentinel: 0.0
+    quantum: 0.1818
+constraints:
+  min_module_floor: 0.02
+  max_delta_per_module: 0.03
+  max_total_drift: 0.1
+tf_weights:
+  swing:
+    d1: 0.5
+    h4: 0.35
+    h1: 0.15
+    m15: 0.0
+  intraday:
+    d1: 0.15
+    h4: 0.35
+    h1: 0.35
+    m15: 0.15
+  scalp:
+    d1: 0.0
+    h4: 0.15
+    h1: 0.35
+    m15: 0.5
+audit:
+  based_on: decision_record 2026-10-30..2026-11-29 (bar başına bir örnek, 18432)
+  previous_version: 1.17.0
+  owner_approved_at: '2026-11-29'
+  module_hit_rate:
+    sentinel:
+      15m: 0.458
+      1h: 0.442
+      4h: 0.373
+      1d: 0.377
+  candidate_hit_rate:
+    with_sentinel:
+      15m: 0.487
+      1h: 0.541
+      4h: 0.512
+      1d: 0.701
+    without_sentinel:
+      15m: 0.527
+      1h: 0.579
+      4h: 0.599
+      1d: 0.718
+    always_down:
+      15m: 0.534
+      1h: 0.56
+      4h: 0.612
+      1d: 0.728
+  diff_day_clustered_ci95:
+  - 0.025
+  - 0.061
