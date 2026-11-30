@@ -177,9 +177,30 @@ REGISTRY: dict[str, str] = {
 }
 
 
+# Davranış ayarlarının ömrü (hedef mimari st_config): sahibi, giriş tarihi ve
+# gözden geçirme tarihi. Tarih geçince tests/contract/test_env_registry.py kırılır:
+# owner ayarı kalıcı yapar (tarih uzar), kaldırır ya da değerini değiştirir.
+LIFETIMES: dict[str, dict[str, str]] = {
+    "DISCOVERY_SCAN_ENABLED": {"owner": "owner", "since": "2026-07-04", "review_by": "2027-03-01",
+                               "why": "Ağ çağıran keşif taramasını testlerde kapalı tutar."},
+    "SUBSIGNAL_SCORECARD_ENABLED": {"owner": "owner", "since": "2026-07-06", "review_by": "2027-03-01",
+                                    "why": "Ağ çağıran alt-sinyal karnesini testlerde kapalı tutar."},
+    "TF_TARGET_MIN_NEW": {"owner": "owner", "since": "2026-06-28", "review_by": "2027-03-01",
+                          "why": "TF hedef önerisi için en az yeni kapanış sayısı."},
+    "BACKUP_RETENTION_DAYS": {"owner": "owner", "since": "2026-10-30", "review_by": "2027-03-01",
+                              "why": "Günlük durum yedeğinin saklama süresi."},
+    "DECISION_RECORD_RETENTION_DAYS": {"owner": "owner", "since": "2026-10-30", "review_by": "2027-03-01",
+                                       "why": "Karar kaydının saklama süresi (90 gün)."},
+    "OPS_ALERT_REPEAT_HOURS": {"owner": "owner", "since": "2026-10-30", "review_by": "2027-03-01",
+                               "why": "Süren alarmın hatırlatma aralığı."},
+    "OPS_ALERT_TICK_SLOW_MS": {"owner": "owner", "since": "2026-10-30", "review_by": "2027-03-01",
+                               "why": "Tick yavaş alarm eşiği."},
+}
+
+
 def names(kind: str) -> list[str]:
     """Bir türdeki env adları (sıralı)."""
     return sorted(n for n, k in REGISTRY.items() if k == kind)
 
 
-__all__ = ["KINDS", "REGISTRY", "names"]
+__all__ = ["KINDS", "LIFETIMES", "REGISTRY", "names"]
