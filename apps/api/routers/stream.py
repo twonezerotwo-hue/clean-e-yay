@@ -10,6 +10,10 @@ Format: standart SSE (text/event-stream):
 
 Heartbeat: her 25 sn'de bir ':keepalive\n\n' satırı — proxy/Worker
 bağlantıyı idle sayıp kesmesin. (Cloudflare 100 sn'de idle keser.)
+
+dp_bus: her olay ``id:`` satırı taşır. Yeniden bağlanan istemci ``Last-Event-ID``
+başlığıyla (ya da ``?last_event_id=``) kaçırdığı olayları kalıcı günlükten alır;
+``?types=a,b`` yalnız istenen türleri gönderir.
 """
 from __future__ import annotations
 
@@ -29,11 +33,35 @@ router = APIRouter(tags=["stream"])
 HEARTBEAT_SEC = 25.0
 
 
+def _frame(evt_type: str, payload: dict, evt_id: int | None) -> str:
+    data = json.dumps(payload, default=str, ensure_ascii=False)
+    head = f"id: {evt_id}\n" if evt_id is not None else ""
+    return f"{head}event: {evt_type}\ndata: {data}\n\n"
+
+
+def _parse_id(value: str | None) -> int | None:
+    try:
+        return int(str(value).strip()) if value not in (None, "") else None
+    except ValueError:
+        return None
+
+
 async def _event_stream(request: Request):
     q = bus.subscribe()
     _log.info("SSE subscribed (now %d total)", bus.subscriber_count)
+    raw_types = request.query_params.get("types") or ""
+    types = {t.strip() for t in raw_types.split(",") if t.strip()} or None
+    resume = _parse_id(request.headers.get("last-event-id") or request.query_params.get("last_event_id"))
     # İlk satır: client bağlandığını bilsin (browser EventSource onopen tetikler).
     yield "event: hello\ndata: {}\n\n"
+    seen = resume or 0
+    if resume is not None:
+        # Abone olduktan SONRA geri oynat: arada yayımlanan olay kaçmaz, tekrar da etmez.
+        from packages.events import log as event_log
+
+        for row in await asyncio.to_thread(event_log.read_since, resume, types):
+            seen = max(seen, row["id"])
+            yield _frame(row["type"], row.get("payload") or {}, row["id"])
     try:
         # Request-scoped stream (arka plan döngüsü DEĞİL): bağlantı kopunca
         # biter. Bu, HTTP yanıtının kendisi — architecture guard'ın aradığı
@@ -45,8 +73,11 @@ async def _event_stream(request: Request):
                 # SSE comment satırı — proxy bağlantıyı canlı sayar, browser yok sayar.
                 yield ":keepalive\n\n"
                 continue
-            payload = json.dumps(evt.payload, default=str, ensure_ascii=False)
-            yield f"event: {evt.type}\ndata: {payload}\n\n"
+            if types is not None and evt.type not in types:
+                continue
+            if evt.id is not None and evt.id <= seen:
+                continue  # geri oynatmada zaten gönderildi
+            yield _frame(evt.type, evt.payload, evt.id)
     finally:
         bus.unsubscribe(q)
         _log.info("SSE unsubscribed (now %d total)", bus.subscriber_count)

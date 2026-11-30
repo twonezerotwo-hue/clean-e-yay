@@ -1523,6 +1523,8 @@ export type SystemRegistry = {
   data_licenses?: Record<string, Record<string, unknown>>;
   compliance?: Record<string, unknown>;
   agent_eval?: Record<string, unknown>;
+  /** op_secrets: tanımlı mı, parmak izi, son döndürme — değer asla yok. */
+  secrets?: Record<string, unknown>;
 };
 
 export type ComplianceLog = {

@@ -207,6 +207,7 @@ def _publish(notif: Notification) -> None:
             "notification.new",
             {"id": notif.id, "type": notif.type, "priority": notif.priority,
              "title": notif.title, "body_short": notif.body_short},
+            key=f"notification:{notif.id}",
         )
     except Exception:
         pass

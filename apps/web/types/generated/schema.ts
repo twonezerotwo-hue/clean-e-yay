@@ -2847,6 +2847,10 @@ export interface components {
             agent_eval?: {
                 [key: string]: unknown;
             };
+            /** @description Anahtar envanteri — tanımlı mı, SHA-256 parmak izinin ilk 8 hanesi, son döndürme; değer asla yok (op_secrets). */
+            secrets?: {
+                [key: string]: unknown;
+            };
         };
         /** @description Her yazma komutu (yetkisiz denemeler dahil) hash zincirli eklemeli kayıtta. */
         ComplianceLog: {

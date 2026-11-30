@@ -68,7 +68,18 @@ def snapshot() -> dict[str, Any]:
         "data_licenses": licenses.summary(),
         "compliance": _compliance(),
         "agent_eval": _agent_eval(),
+        "secrets": _secrets(),
     }
+
+
+def _secrets() -> dict[str, Any]:
+    """Anahtar envanteri (op_secrets): tanımlı mı, parmak izi, son döndürme — değer yok."""
+    try:
+        from packages.ops import secrets
+
+        return secrets.status()
+    except Exception:
+        return {}
 
 
 def _agent_eval() -> dict[str, Any]:

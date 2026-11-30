@@ -93,3 +93,30 @@ def test_stale_lock_is_taken_over(tick_lock, monkeypatch):
     asyncio.run(scenario())
     assert ran == [1]
     assert not tick_lock.exists()
+
+
+def test_tick_watchdog_exits_only_on_stall():
+    """op_runtime: takılan tick süreci çıkartır (keeper/systemd kaldırır); süren tick değil."""
+    import asyncio
+    import time
+
+    from apps.supervisor import main as sup
+
+    assert not sup._stalled(100.0, None)
+    assert not sup._stalled(100.0, 50.0, limit=60.0)
+    assert sup._stalled(200.0, 50.0, limit=60.0)
+
+    async def run(since):
+        exits: list[int] = []
+        sup._TICK_INFLIGHT["since"] = since
+        stop = asyncio.Event()
+        task = asyncio.create_task(sup._tick_watchdog(stop, check_every=0.01, limit=60.0,
+                                                      exit_fn=exits.append))
+        await asyncio.sleep(0.05)
+        stop.set()
+        await task
+        sup._TICK_INFLIGHT["since"] = None
+        return exits
+
+    assert asyncio.run(run(time.monotonic())) == []          # tick yeni başladı
+    assert asyncio.run(run(time.monotonic() - 120.0)) == [70]  # 2 dk'dır bitmedi

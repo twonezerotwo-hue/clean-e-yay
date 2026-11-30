@@ -83,6 +83,11 @@ export type AdminRegistryView = {
     false_refusal_rate?: number | null;
     floors?: Record<string, number>;
   };
+  secrets?: {
+    count?: number;
+    set?: number;
+    secrets?: Record<string, { set?: boolean; fingerprint?: string | null; last_rotated?: string | null; rotations?: number }>;
+  };
 };
 
 export type ReplayHit = [number, number];

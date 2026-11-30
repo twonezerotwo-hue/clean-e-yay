@@ -212,7 +212,7 @@ def test_dd_halt_flattens_and_blocks(fresh_env) -> None:
 
     published: list[tuple[str, dict]] = []
     real_publish = bus.publish
-    bus.publish = lambda kind, payload=None: published.append((kind, payload or {}))
+    bus.publish = lambda kind, payload=None, **_kw: published.append((kind, payload or {}))
     try:
         asyncio.run(tick_worker.run_once())
     finally:

@@ -32,6 +32,8 @@ const str = (v: unknown): string => (typeof v === "string" ? v : v == null ? "" 
 export function useEventStream() {
   const qc = useQueryClient();
   const retryRef = useRef(0);
+  // dp_bus: son görülen olay kimliği — yeniden bağlanınca kaçırılanlar sunucudan gelir.
+  const lastIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     let es: EventSource | null = null;
@@ -41,11 +43,20 @@ export function useEventStream() {
     const connect = () => {
       if (cancelled) return;
       // Same-origin: Next rewrite /api/* → backend SSE endpoint.
-      es = new EventSource("/api/v1/stream");
+      const resume = lastIdRef.current ? `?last_event_id=${encodeURIComponent(lastIdRef.current)}` : "";
+      es = new EventSource(`/api/v1/stream${resume}`);
 
       es.addEventListener("open", () => {
         retryRef.current = 0;
       });
+
+      const track = (event: Event) => {
+        const id = (event as MessageEvent).lastEventId;
+        if (id) lastIdRef.current = id;
+      };
+      for (const kind of ["tick.complete", "notification.new", "position.opened", "position.closed"]) {
+        es.addEventListener(kind, track);
+      }
 
       es.addEventListener("tick.complete", () => {
         // Agent cycle bitti — UI durumunu canlı tutmak için en sıcak

@@ -3146,6 +3146,10 @@ components:
           type: object
           description: Ajan değerlendirme — etiketli setlerde haber sınıflandırıcı isabeti, enjeksiyon ret ve yanlış ret oranı (ln_agent_eval).
           additionalProperties: true
+        secrets:
+          type: object
+          description: Anahtar envanteri — tanımlı mı, SHA-256 parmak izinin ilk 8 hanesi, son döndürme; değer asla yok (op_secrets).
+          additionalProperties: true
 
     ComplianceLog:
       type: object

@@ -67,6 +67,7 @@ export function AdminPanel() {
   const alarms = (notes.data?.notifications ?? []).filter(
     (n) => !n.ack && (n.priority === "critical" || n.priority === "high"),
   );
+  const keys = Object.entries(reg.data?.secrets?.secrets ?? {});
   const r = replay.data;
   const verdict = VERDICT[r?.verdict ?? ""] ?? { label: r?.verdict ?? "—", tone: "text-white/60" };
   const proposals = r?.walk_forward?.proposals ?? [];
@@ -169,6 +170,19 @@ export function AdminPanel() {
               <li key={k} className="flex justify-between gap-2 text-[10px]">
                 <span className="truncate text-white/45">{k}</span>
                 <span className="shrink-0 font-mono text-white/60">{v}</span>
+              </li>
+            ))}
+          </ul>
+        </Section>
+
+        <Section title={`Anahtarlar · ${reg.data?.secrets?.set ?? 0}/${reg.data?.secrets?.count ?? 0} tanımlı`}>
+          <ul className="max-h-28 space-y-0.5 overflow-y-auto pr-1 [scrollbar-width:thin]">
+            {keys.map(([name, k]) => (
+              <li key={name} className="flex justify-between gap-2 text-[10px]" title="Değer gösterilmez; parmak izi geri çevrilemez">
+                <span className={`truncate font-mono ${k.set ? "text-white/60" : "text-white/30"}`}>{name}</span>
+                <span className="shrink-0 font-mono text-white/40">
+                  {k.set ? (k.last_rotated ? `döndü ${k.last_rotated.slice(0, 10)}` : k.fingerprint ?? "—") : "yok"}
+                </span>
               </li>
             ))}
           </ul>
