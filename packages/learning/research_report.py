@@ -66,6 +66,12 @@ def _gates(days: int = 7) -> Any:
                                  for k, v in sorted(by_gate.items())}}
 
 
+def _feedback() -> Any:
+    from packages.learning import owner_feedback
+
+    return owner_feedback.report()
+
+
 def _regime() -> Any:
     from packages.decision import read_model
     from packages.regime import report as regime_report
@@ -79,6 +85,7 @@ SECTIONS: dict[str, Callable[[], Any]] = {
     "champion_replay": _replay,
     "stress": _stress,
     "gate_counterfactual": _gates,
+    "owner_feedback": _feedback,
     "regime": _regime,
 }
 

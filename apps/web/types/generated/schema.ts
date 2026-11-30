@@ -875,6 +875,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/learning/owner-feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** İnsan geri bildirimi — owner onay/ret/kenara koyma ve bakılmadan dolan adayların karşı-olgu net R'si (read-only) */
+        get: operations["getLearningOwnerFeedback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/learning/research-report": {
         parameters: {
             query?: never;
@@ -2700,6 +2717,10 @@ export interface components {
             global: {
                 [key: string]: number | null;
             };
+        };
+        /** @description Owner'ın onay/ret gerekçesi (isteğe bağlı, ≤ 280 karakter) — insan geri bildirimi karnesine döner. */
+        OwnerNote: {
+            note?: string | null;
         };
         /** @description Açık paper pozisyonlarına arşivdeki gerçek günlük getiriler uygulanır; limit değiştirmez. */
         StressReport: {
@@ -5346,7 +5367,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["OwnerNote"];
+            };
+        };
         responses: {
             /** @description OK (status=opened|no_price|blocked) */
             200: {
@@ -5397,7 +5422,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["OwnerNote"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -5426,7 +5455,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["OwnerNote"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -5977,6 +6010,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExitForensicsView"];
+                };
+            };
+        };
+    };
+    getLearningOwnerFeedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
         };

@@ -360,6 +360,11 @@ paths:
           in: path
           required: true
           schema: { type: string }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OwnerNote" }
       responses:
         "200":
           description: OK (status=opened|no_price|blocked)
@@ -396,6 +401,11 @@ paths:
           in: path
           required: true
           schema: { type: string }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OwnerNote" }
       responses:
         "200":
           description: OK
@@ -415,6 +425,11 @@ paths:
           in: path
           required: true
           schema: { type: string }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OwnerNote" }
       responses:
         "200":
           description: OK
@@ -743,6 +758,19 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ExitForensicsView" }
+
+  /api/v1/learning/owner-feedback:
+    get:
+      operationId: getLearningOwnerFeedback
+      summary: İnsan geri bildirimi — owner onay/ret/kenara koyma ve bakılmadan dolan adayların karşı-olgu net R'si (read-only)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
 
   /api/v1/learning/research-report:
     get:
@@ -2982,6 +3010,12 @@ components:
             unreadable: { type: boolean }
         effective: { type: object, additionalProperties: { type: number, nullable: true } }
         global: { type: object, additionalProperties: { type: number, nullable: true } }
+
+    OwnerNote:
+      type: object
+      description: Owner'ın onay/ret gerekçesi (isteğe bağlı, ≤ 280 karakter) — insan geri bildirimi karnesine döner.
+      properties:
+        note: { type: string, nullable: true }
 
     StressReport:
       type: object

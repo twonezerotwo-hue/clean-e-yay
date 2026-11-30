@@ -126,6 +126,15 @@ def get_champion_replay() -> dict:
     return champion_replay.viewmodel()
 
 
+@router.get("/learning/owner-feedback")
+def get_owner_feedback() -> dict:
+    """İnsan geri bildirimi (ln_feedback): owner'ın onayladığı, reddettiği, kenara koyduğu
+    ve bakılmadan süresi dolan adaylar karşı-olgu defterindeki net R'leriyle; gerekçeler."""
+    from packages.learning import owner_feedback
+
+    return owner_feedback.report()
+
+
 @router.get("/learning/research-report")
 def get_research_report() -> dict:
     """Araştırma raporu (rs_reports): performans, karne, replay + yürüyen test, stres,

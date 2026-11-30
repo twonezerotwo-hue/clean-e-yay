@@ -1443,6 +1443,10 @@ export type ExposureCluster = {
   status: "OK" | "WARNING" | "BREACH";
 };
 
+export type OwnerNote = {
+  note?: string | null;
+};
+
 export type RiskProfileUpdate = {
   max_daily_loss_pct?: number | null;
   max_drawdown_pct?: number | null;
