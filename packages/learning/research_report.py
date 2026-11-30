@@ -72,6 +72,12 @@ def _feedback() -> Any:
     return owner_feedback.report()
 
 
+def _agent_eval() -> Any:
+    from packages.learning import agent_eval
+
+    return agent_eval.evaluate()
+
+
 def _regime() -> Any:
     from packages.decision import read_model
     from packages.regime import report as regime_report
@@ -86,6 +92,7 @@ SECTIONS: dict[str, Callable[[], Any]] = {
     "stress": _stress,
     "gate_counterfactual": _gates,
     "owner_feedback": _feedback,
+    "agent_eval": _agent_eval,
     "regime": _regime,
 }
 
