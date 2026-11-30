@@ -220,7 +220,7 @@ def route_to_manual_ready(
     return entry
 
 
-def dismiss(state: PaperState, manual_id: str) -> bool:
+def dismiss(state: PaperState, manual_id: str, note: str | None = None) -> bool:
     """Remove a queued candidate (no rejection recorded — may re-queue next tick)."""
     entry = _find_ready_by_id(state, manual_id)
     if entry is None:
@@ -228,12 +228,18 @@ def dismiss(state: PaperState, manual_id: str) -> bool:
     state.manual_ready = [m for m in state.manual_ready if m.id != manual_id]
     audit.record(
         "MANUAL_READY_DISMISSED", position_id=manual_id, symbol=entry.symbol,
-        timeframe=entry.timeframe, side=entry.side,
+        timeframe=entry.timeframe, side=entry.side, manual_id=manual_id, note=_note(note),
     )
     return True
 
 
-def reject(state: PaperState, manual_id: str) -> bool:
+def _note(note: str | None) -> str | None:
+    """Owner'ın gerekçesi (ln_feedback): kısa, tek satır."""
+    text = " ".join(str(note or "").split())[:280]
+    return text or None
+
+
+def reject(state: PaperState, manual_id: str, note: str | None = None) -> bool:
     """Owner rejects a candidate: remove it AND record a RejectedSignal so the same
     (symbol, side, timeframe) is silently blocked from re-queueing."""
     entry = _find_ready_by_id(state, manual_id)
@@ -254,7 +260,7 @@ def reject(state: PaperState, manual_id: str) -> bool:
         existing.last_seen_at = now_iso
     audit.record(
         "MANUAL_READY_REJECTED", position_id=manual_id, symbol=entry.symbol,
-        timeframe=entry.timeframe, side=entry.side,
+        timeframe=entry.timeframe, side=entry.side, manual_id=manual_id, note=_note(note),
     )
     return True
 
@@ -279,6 +285,7 @@ def approve(
     catalysts: list,
     atr: float | None = None,
     now: datetime | None = None,
+    note: str | None = None,
 ) -> dict:
     """Owner approves: open the position — but queue membership does NOT pre-authorize.
 
@@ -349,6 +356,7 @@ def approve(
     audit.record(
         "MANUAL_READY_APPROVED", position_id=pos.id, symbol=entry.symbol,
         timeframe=entry.timeframe, side=entry.side, price_used=price,
+        manual_id=manual_id, note=_note(note),
         snapshot_id=pos.snapshot_id, signal_id=pos.signal_id,
         decision_id=pos.decision_id, news_setup_id=pos.news_setup_id,
         news_event_id=pos.news_event_id, news_evidence_id=pos.news_evidence_id,

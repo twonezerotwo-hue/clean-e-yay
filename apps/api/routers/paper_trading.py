@@ -365,8 +365,13 @@ def _tf_atr(snap, symbol: str, timeframe: str) -> float | None:
     return float(atr) if atr is not None and math.isfinite(atr) and atr > 0 else None
 
 
+class OwnerNote(BaseModel):
+    """Owner'ın onay/ret gerekçesi (isteğe bağlı) — karneye döner (ln_feedback)."""
+    note: str | None = None
+
+
 @router.post("/paper-trading/manual-ready/{manual_id}/approve")
-def approve_manual_ready(manual_id: str) -> dict:
+def approve_manual_ready(manual_id: str, body: OwnerNote | None = None) -> dict:
     """P2 — owner onayı. Karar/guard mantığı manual_queue'da; RiskGate/DQS/KillSwitch
     açılış anında YENİDEN kontrol edilir (kuyrukta olmak otomatik güvenli değildir)."""
     # T3 — ağ çağrısı (snapshot) kilit DIŞINDA; onay mutasyonu tek kilit altında.
@@ -381,6 +386,7 @@ def approve_manual_ready(manual_id: str) -> dict:
             risk_input=risk_in,
             catalysts=snap.catalysts,
             atr=_tf_atr(snap, entry.symbol, entry.timeframe) if entry else None,
+            note=body.note if body else None,
         )
         if result["status"] == "not_found":
             raise HTTPException(status_code=404, detail="not_found")
@@ -388,19 +394,19 @@ def approve_manual_ready(manual_id: str) -> dict:
 
 
 @router.post("/paper-trading/manual-ready/{manual_id}/reject")
-def reject_manual_ready(manual_id: str) -> dict:
+def reject_manual_ready(manual_id: str, body: OwnerNote | None = None) -> dict:
     """P2 — owner reddi: kuyruktan çıkar + anti-spam rejection kaydı (re-queue block)."""
     with paper_state.transaction("api:manual_ready_reject") as ps:
-        if not manual_queue.reject(ps, manual_id):
+        if not manual_queue.reject(ps, manual_id, note=body.note if body else None):
             raise HTTPException(status_code=404, detail="not_found")
     return {"status": "rejected"}
 
 
 @router.post("/paper-trading/manual-ready/{manual_id}/dismiss")
-def dismiss_manual_ready(manual_id: str) -> dict:
+def dismiss_manual_ready(manual_id: str, body: OwnerNote | None = None) -> dict:
     """P2 — kuyruktan çıkar (rejection KAYDETMEZ; sonraki tick'te yeniden düşebilir)."""
     with paper_state.transaction("api:manual_ready_dismiss") as ps:
-        if not manual_queue.dismiss(ps, manual_id):
+        if not manual_queue.dismiss(ps, manual_id, note=body.note if body else None):
             raise HTTPException(status_code=404, detail="not_found")
     return {"status": "dismissed"}
 
