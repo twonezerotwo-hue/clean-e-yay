@@ -29,6 +29,7 @@ REGISTRY: dict[str, str] = {
     "GUARD_ROLLBACK_MIN_OUTCOMES": "behavior",
     "SUBSIGNAL_SCORECARD_ENABLED": "behavior",
     "TF_TARGET_MIN_NEW": "behavior",
+    "NOTIFY_QUIET_HOURS": "behavior",
     # ── runtime
     "API_HOST": "runtime",
     "API_PORT": "runtime",
@@ -157,6 +158,7 @@ REGISTRY: dict[str, str] = {
     "NEWS_FIRST_SEEN_PATH": "path",
     "NEWS_EVENT_STUDY_PATH": "path",
     "NOTIFICATIONS_PATH": "path",
+    "NOTIFICATIONS_HELD_PATH": "path",
     "OHLCV_CACHE_DIR": "path",
     "PAPER_ARCHIVE_DIR": "path",
     "PAPER_AUDIT_PATH": "path",
@@ -226,6 +228,8 @@ LIFETIMES: dict[str, dict[str, str]] = {
                                        "why": "Karar kaydının saklama süresi (90 gün)."},
     "OPS_ALERT_REPEAT_HOURS": {"owner": "owner", "since": "2026-10-30", "review_by": "2027-03-01",
                                "why": "Süren alarmın hatırlatma aralığı."},
+    "NOTIFY_QUIET_HOURS": {"owner": "owner", "since": "2026-11-30", "review_by": "2027-03-01",
+                           "why": "Gece orta/düşük bildirimleri bekletip sabah tek özet verir (İstanbul saati)."},
     "OPS_ALERT_TICK_SLOW_MS": {"owner": "owner", "since": "2026-10-30", "review_by": "2027-03-01",
                                "why": "Tick yavaş alarm eşiği."},
 }

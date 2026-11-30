@@ -144,9 +144,9 @@ def get_tickets() -> dict:
 
 
 @router.get("/notifications")
-def get_notifications(limit: int = 50, unread_only: bool = False) -> dict:
-    """Bildirim listesi (en yeni önce). unread_only=true → sadece okunmamış."""
-    items = list_recent(limit=limit, unread_only=unread_only)
+def get_notifications(limit: int = 50, unread_only: bool = False, sort: str = "time") -> dict:
+    """Bildirim listesi (en yeni önce; sort=priority → önem sırası). unread_only=true → sadece okunmamış."""
+    items = list_recent(limit=limit, unread_only=unread_only, sort="priority" if sort == "priority" else "time")
     return {
         "notifications": [n.to_dict() for n in items],
         "unread_count": unread_count(),
