@@ -107,6 +107,12 @@ def build() -> dict[str, Any]:
             sections[name] = fn()
         except Exception as exc:   # bir bölüm yoksa rapor yine üretilir, eksik açıkça yazılır
             sections[name] = {"status": "NO_DATA", "error": type(exc).__name__}
+    try:
+        from packages.learning import hypotheses
+
+        sections["hypotheses"] = hypotheses.generate(sections)
+    except Exception as exc:
+        sections["hypotheses"] = {"status": "NO_DATA", "error": type(exc).__name__}
     core = record.versions()
     versions = {"code": core.get("commit"), "thresholds": core.get("thresholds"),
                 "weights_version": active_weights_version(), "weights_digest": core.get("weights")}

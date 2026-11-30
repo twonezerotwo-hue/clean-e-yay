@@ -39,7 +39,7 @@ def test_api_serves_json_and_csv(monkeypatch):
     monkeypatch.setattr(rr, "SECTIONS", {"a": lambda: {"x": 1}})
     c = TestClient(app)
     js = c.get("/api/v1/learning/research-report").json()
-    assert js["sections"] == {"a": {"x": 1}}
+    assert js["sections"]["a"] == {"x": 1} and js["sections"]["hypotheses"]["authority"] == "none"
     r = c.get("/api/v1/learning/research-report.csv")
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/csv")
     assert js["report_id"] in r.headers["content-disposition"]
