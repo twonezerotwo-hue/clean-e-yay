@@ -73,7 +73,22 @@ def snapshot() -> dict[str, Any]:
         "history": history(),
         "flag_lifetimes": env_registry.LIFETIMES,
         "data_licenses": licenses.summary(),
+        "compliance": _compliance(),
     }
+
+
+def _compliance() -> dict[str, Any]:
+    """Uyum envanteri özeti (op_compliance): kapsam ve saklama süreleri."""
+    import yaml
+
+    from packages.data.registry.loader import CONFIG_DIR
+
+    try:
+        inv = yaml.safe_load((CONFIG_DIR / "compliance_v1.0.yaml").read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError):
+        return {}
+    return {"scope": inv.get("scope") or {},
+            "retention": {k: str(v.get("keep")) for k, v in (inv.get("retention") or {}).items()}}
 
 
 __all__ = ["history", "snapshot"]

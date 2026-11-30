@@ -1,0 +1,66 @@
+version: "1.0.0"
+reviewed_at: "2026-11-30"
+description: |
+  Uyum envanteri (hedef mimari op_compliance): kayıt saklama süreleri, kapsam ve
+  yasal metinler tek yerde. Saklama değerleri koddaki varsayılanlarla aynıdır;
+  tests/contract/test_compliance_inventory.py ikisini karşılaştırır. Hukuki görüş
+  değildir; ticari kullanım ya da başka kişilere hizmet öncesi uzman görüşü alınır.
+
+scope:
+  service: paper_trading_decision_support
+  real_orders: false            # Iron Law 1: broker bağlantısı yok
+  personal_advice: false        # kişiye özel al/sat önerisi yok (MiFID II / ESMA / SPK lisansı gerekir)
+  audience: owner_only          # bugün tek kullanıcı; başka kişilere gösterim op_license'a bağlı
+  market_abuse_checks: not_applicable   # emir gönderilmediği için piyasa kötüye kullanımı (spoofing, layering) oluşamaz
+
+retention:
+  decision_record:
+    what: Karar kaydı (her tur değişen hücreler + saatlik tam kopya)
+    keep: 90 days
+    env: DECISION_RECORD_RETENTION_DAYS
+    code_default: 90
+  backups:
+    what: Günlük durum yedeği
+    keep: 14 days
+    env: BACKUP_RETENTION_DAYS
+    code_default: 14
+  snapshots:
+    what: Piyasa anlık görüntüleri
+    keep: 500 snapshots
+    env: SNAPSHOT_STORE_MAX
+    code_default: 500
+  world_state_archive:
+    what: Dünya durumu arşivi
+    keep: 5000 rows
+    env: WORLD_STATE_ARCHIVE_MAX
+    code_default: 5000
+  notifications:
+    what: Bildirimler
+    keep: 200 rows
+    env: null
+    code_default: 200
+  paper_audit:
+    what: Kâğıt defter denetim kaydı
+    keep: 32 MiB + 1 rotated generation
+    env: null
+    code_default: 33554432
+  compliance_log:
+    what: Komut ve onay denetim kaydı (hash zincirli)
+    keep: forever
+    env: null
+    code_default: null
+  user_profile:
+    what: Kullanıcı risk tercihleri
+    keep: until changed by the owner
+    env: USER_PROFILE_PATH
+    code_default: null
+
+disclaimers:
+  tr: >-
+    E-yAy bir kâğıt (paper) işlem karar-destek aracıdır; gerçek emir göndermez ve yatırım
+    tavsiyesi değildir. Gösterilen olasılık ve sonuçlar geçmiş veriye dayanır; gelecekteki
+    sonucu garanti etmez. Kararın ve riskin sorumluluğu kullanıcıdadır.
+  en: >-
+    E-yAy is a paper-trading decision-support tool; it sends no real orders and is not
+    investment advice. Probabilities and results shown are based on past data and do not
+    guarantee future outcomes. The user is responsible for decisions and risk.
