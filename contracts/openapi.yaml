@@ -473,6 +473,36 @@ paths:
               schema:
                 $ref: "#/components/schemas/PortfolioRiskReport"
 
+  /api/v1/risk/profile:
+    get:
+      operationId: getRiskProfile
+      summary: Kullanıcı risk tercihleri ve RiskGate'in kullandığı etkin sınırlar (yalnız sıkılaştırır)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RiskProfile"
+    put:
+      operationId: putRiskProfile
+      summary: Risk tercihlerini güncelle — limit genel sınırdan gevşek olamaz; yasak varlık hiçbir yoldan açılmaz
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RiskProfileUpdate"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RiskProfile"
+        "422":
+          description: Gevşek ya da geçersiz değer
+
   /api/v1/risk/stress:
     get:
       operationId: getRiskStress
@@ -2880,6 +2910,32 @@ components:
                 type: array
                 items: { $ref: "#/components/schemas/ScenarioResult" }
         warnings: { type: array, items: { type: string } }
+
+    RiskProfileUpdate:
+      type: object
+      properties:
+        max_daily_loss_pct: { type: number, nullable: true }
+        max_drawdown_pct: { type: number, nullable: true }
+        max_open_positions: { type: integer, nullable: true }
+        banned_symbols: { type: array, items: { type: string } }
+        watchlist: { type: array, items: { type: string } }
+
+    RiskProfile:
+      type: object
+      required: [profile, effective, global]
+      properties:
+        profile:
+          type: object
+          properties:
+            max_daily_loss_pct: { type: number, nullable: true }
+            max_drawdown_pct: { type: number, nullable: true }
+            max_open_positions: { type: integer, nullable: true }
+            banned_symbols: { type: array, items: { type: string } }
+            watchlist: { type: array, items: { type: string } }
+            updated_at: { type: string, nullable: true }
+            unreadable: { type: boolean }
+        effective: { type: object, additionalProperties: { type: number, nullable: true } }
+        global: { type: object, additionalProperties: { type: number, nullable: true } }
 
     StressReport:
       type: object

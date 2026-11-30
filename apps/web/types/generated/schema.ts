@@ -517,6 +517,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/risk/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Kullanıcı risk tercihleri ve RiskGate'in kullandığı etkin sınırlar (yalnız sıkılaştırır) */
+        get: operations["getRiskProfile"];
+        /** Risk tercihlerini güncelle — limit genel sınırdan gevşek olamaz; yasak varlık hiçbir yoldan açılmaz */
+        put: operations["putRiskProfile"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/risk/stress": {
         parameters: {
             query?: never;
@@ -2607,6 +2625,30 @@ export interface components {
                 scenarios?: components["schemas"]["ScenarioResult"][];
             }[];
             warnings?: string[];
+        };
+        RiskProfileUpdate: {
+            max_daily_loss_pct?: number | null;
+            max_drawdown_pct?: number | null;
+            max_open_positions?: number | null;
+            banned_symbols?: string[];
+            watchlist?: string[];
+        };
+        RiskProfile: {
+            profile: {
+                max_daily_loss_pct?: number | null;
+                max_drawdown_pct?: number | null;
+                max_open_positions?: number | null;
+                banned_symbols?: string[];
+                watchlist?: string[];
+                updated_at?: string | null;
+                unreadable?: boolean;
+            };
+            effective: {
+                [key: string]: number | null;
+            };
+            global: {
+                [key: string]: number | null;
+            };
         };
         /** @description Açık paper pozisyonlarına arşivdeki gerçek günlük getiriler uygulanır; limit değiştirmez. */
         StressReport: {
@@ -5430,6 +5472,57 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PortfolioRiskReport"];
                 };
+            };
+        };
+    };
+    getRiskProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiskProfile"];
+                };
+            };
+        };
+    };
+    putRiskProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RiskProfileUpdate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiskProfile"];
+                };
+            };
+            /** @description Gevşek ya da geçersiz değer */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

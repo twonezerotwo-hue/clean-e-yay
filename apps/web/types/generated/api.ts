@@ -1443,6 +1443,20 @@ export type ExposureCluster = {
   status: "OK" | "WARNING" | "BREACH";
 };
 
+export type RiskProfileUpdate = {
+  max_daily_loss_pct?: number | null;
+  max_drawdown_pct?: number | null;
+  max_open_positions?: number | null;
+  banned_symbols?: string[];
+  watchlist?: string[];
+};
+
+export type RiskProfile = {
+  profile: RiskProfileUpdate & { updated_at?: string | null; unreadable?: boolean };
+  effective: Record<string, number | null>;
+  global: Record<string, number | null>;
+};
+
 export type StressReport = {
   status: "OK" | "NO_EXPOSURE" | "NO_DATA";
   positions: number;

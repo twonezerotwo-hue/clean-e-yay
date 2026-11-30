@@ -93,7 +93,9 @@ def evaluate(
     girer ve max-priority seçilir; yani DQS KILL_SWITCH / halt her zaman event
     riskini ezer (bypass yok), event riski de hiçbir gate'i gevşetemez.
     """
-    th = load_thresholds()["risk_gates"]
+    from packages.risk import profile  # kullanıcı profili yalnız sıkılaştırır (st_profile)
+
+    th = profile.effective_limits(load_thresholds()["risk_gates"])
     candidates: list[tuple[RiskAction, str, list[str]]] = []
 
     # 0) Girdi sayı değilse kapı kapanır. NaN ile her karşılaştırma yanlıştır:

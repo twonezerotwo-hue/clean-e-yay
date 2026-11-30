@@ -525,6 +525,19 @@ def attempt_open(
             news_evidence_id=news_evidence_id,
         )
         return None, decision
+    # Kullanıcı profili (st_profile): yasak varlık hiçbir yoldan açılmaz.
+    from packages.risk import profile as user_profile
+
+    banned = user_profile.ban_reason(symbol)
+    if banned is not None:
+        decision = {"allowed": False, "duplicate": False, "reason": "profile_banned"}
+        audit.record(
+            "OPEN_BLOCKED", symbol=symbol, timeframe=timeframe, side=side,
+            reason="profile_banned", detail=banned, snapshot_id=snapshot_id,
+            signal_id=signal_id, decision_id=decision_id, news_setup_id=news_setup_id, news_event_id=news_event_id,
+            news_evidence_id=news_evidence_id,
+        )
+        return None, decision
     # Price sanity (absolute bounds): cross-pair contamination / absurd price must
     # not open a position. Restrictive-only; never opens.
     sane_reason = price_sanity.price_sane_with_ohlcv_reason(
@@ -871,7 +884,10 @@ def trigger_pending_orders(
             continue
         held = _pending_fill_held_reason(state, o)
         if held is None:
+            from packages.risk import profile as user_profile
+
             gate = open_gate(state) if open_gate is not None else "risk_gate_unavailable"
+            gate = gate or user_profile.ban_reason(o.symbol)
             held = f"risk_gate:{gate}" if gate is not None else None
         if held is not None:
             # Audit yalnız sebep DEĞİŞİNCE (her 30 sn tick'te spam olmasın).
