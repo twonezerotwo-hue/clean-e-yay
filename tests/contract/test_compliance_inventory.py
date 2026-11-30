@@ -29,6 +29,9 @@ def test_retention_defaults_match_code(monkeypatch):
     assert ret["snapshots"]["code_default"] == snapshot_store.DEFAULT_MAX_SNAPSHOTS
     assert ret["notifications"]["code_default"] == notifications.MAX_NOTIFICATIONS
     assert ret["paper_audit"]["code_default"] == audit.DEFAULT_MAX_BYTES
+    from packages.events import log as event_log
+
+    assert ret["event_log"]["code_default"] == event_log.MAX_BYTES
     for row in ret.values():
         assert row["env"] is None or row["env"] in REGISTRY
 

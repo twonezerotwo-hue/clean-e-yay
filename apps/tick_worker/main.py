@@ -885,7 +885,7 @@ async def run_once() -> None:
                 },
             )
             for kind, payload in stream_events:
-                _bus.publish(kind, payload)
+                _bus.publish(kind, payload, key=f"{kind}:{payload.get('id')}")
         except Exception:
             log.debug("event bus publish failed", exc_info=True)
     except Exception as exc:  # tick loop'u öldürmez — FAILED heartbeat yaz, devam et

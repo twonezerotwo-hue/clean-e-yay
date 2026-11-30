@@ -51,6 +51,33 @@ async def _learning_loop(stop: asyncio.Event, interval: int) -> None:
     _log.info("learning loop stopped")
 
 
+# op_runtime — takılan tick bekçisi. Tick iş parçacığı (ör. yanıt vermeyen bir ağ
+# çağrısında) bu süreyi aşarsa süreç çıkar; yerelde keeper, AWS'te systemd
+# (restart-always) onu yeniden kaldırır. API sağlıklı göründüğü için başka hiçbir
+# şey bu durumu yakalamıyordu. Olağan tick ~35 sn; eşik 15 dk.
+TICK_STALL_SEC = 900.0
+_TICK_INFLIGHT: dict[str, float | None] = {"since": None}
+
+
+def _stalled(now: float, since: float | None, limit: float = TICK_STALL_SEC) -> bool:
+    return since is not None and now - since > limit
+
+
+async def _tick_watchdog(stop: asyncio.Event, check_every: float = 60.0,
+                         limit: float = TICK_STALL_SEC, exit_fn=os._exit) -> None:
+    while not stop.is_set():
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=check_every)
+        except TimeoutError:
+            pass
+        since = _TICK_INFLIGHT["since"]
+        if not stop.is_set() and _stalled(time.monotonic(), since, limit):
+            _log.critical("tick %.0f sn'dir bitmedi — süreç yeniden başlatılmak üzere çıkıyor",
+                          time.monotonic() - (since or 0.0))
+            exit_fn(70)
+            return
+
+
 def _run_tick_once_blocking() -> None:
     """tick_worker.run_once'ı bu thread'in kendi event loop'unda koş."""
     from apps.tick_worker import main as tick
@@ -89,10 +116,13 @@ async def _tick_loop(stop: asyncio.Event, interval: int, min_rest: float = 10.0)
                     # defteri ayrıştırır; o ölene kadar tick atlanır, API sürer.
                     _log.error("tick atlandı — %s", exc)
             if locked:
+                _TICK_INFLIGHT["since"] = time.monotonic()
                 try:
                     await asyncio.to_thread(_run_tick_once_blocking)
                 except Exception:
                     _log.exception("tick run_once failed")
+                finally:
+                    _TICK_INFLIGHT["since"] = None
             # Döngü aralığı: iş süresini beklemeden düşerek hedefe hizala; ama en az
             # min_rest dinlen (uzun tick'ler arka arkaya koşmasın).
             remaining = _rest_seconds(interval, time.monotonic() - cycle_start, min_rest)
@@ -148,6 +178,7 @@ async def _serve() -> None:
         tasks = [
             asyncio.create_task(_tick_loop(stop, tick_interval), name="tick_worker"),
             asyncio.create_task(_learning_loop(stop, interval), name="learning_loop"),
+            asyncio.create_task(_tick_watchdog(stop), name="tick_watchdog"),
         ]
         _log.info("agent ON — tick + learning workers running alongside API")
     else:

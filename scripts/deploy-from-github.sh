@@ -13,6 +13,30 @@ fi
 
 cd "$APP_DIR"
 
+# op_deploy (1 Aralık 2026): önceki sürüm ve web derlemesi saklanır. Yeni kod önce
+# yedek portta (servislere dokunmadan) sağlık kontrolünden geçer; geçmezse ya da
+# yeniden başlatmadan sonra sağlık bozulursa önceki sürüme otomatik dönülür.
+PREV_SHA="$(git rev-parse HEAD)"
+WEB_DIST="apps/web/.next-prod"
+WEB_PREV="apps/web/.next-prod.prev"
+CANARY_PORT="${DEPLOY_CANARY_PORT:-9100}"
+
+# /system/health: paper_safe ve no_execution true olmalı (Iron Law 1).
+healthy() {  # healthy PORT
+  curl -fsS --max-time 20 "http://127.0.0.1:$1/api/v1/system/health" \
+    | .venv/bin/python -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if d.get("paper_safe") is True and d.get("no_execution") is True else 1)'
+}
+
+rollback() {  # rollback REASON — kodu ve web derlemesini önceki sürüme döndür
+  echo "deploy: GERI DONUS ($1) -> ${PREV_SHA:0:7}" >&2
+  git reset --hard "$PREV_SHA"
+  .venv/bin/pip install -e . >/dev/null
+  if [ -d "$WEB_PREV" ]; then
+    rm -rf "$WEB_DIST"
+    cp -a "$WEB_PREV" "$WEB_DIST"
+  fi
+}
+
 echo "deploy: fetch origin/${BRANCH}"
 git fetch origin "$BRANCH"
 git checkout "$BRANCH"
@@ -34,14 +58,38 @@ if ! node -e 'const [a,b]=process.versions.node.split(".").map(Number);process.e
   exit 1
 fi
 
+# Ön kontrol (kanarya): yeni kodla yalnız API (tick ve öğrenme yok) yedek portta
+# açılır; sağlıklı değilse çalışan servislere hiç dokunmadan önceki sürüme dönülür.
+echo "deploy: on kontrol (port ${CANARY_PORT})"
+.venv/bin/python -m uvicorn apps.api.main:app --host 127.0.0.1 --port "$CANARY_PORT" \
+  >/tmp/eyay-canary.log 2>&1 &
+CANARY_PID=$!
+canary_ok=1
+for _ in $(seq 1 45); do
+  if healthy "$CANARY_PORT" >/dev/null 2>&1; then canary_ok=0; break; fi
+  sleep 2
+done
+kill "$CANARY_PID" 2>/dev/null || true
+wait "$CANARY_PID" 2>/dev/null || true
+if [ "$canary_ok" -ne 0 ]; then
+  tail -n 40 /tmp/eyay-canary.log >&2 || true
+  rollback "on kontrol saglik vermedi"
+  exit 1
+fi
+echo "deploy: on kontrol ok"
+
 echo "deploy: web deps"
 pnpm install --filter web --frozen-lockfile
 
 echo "deploy: web build"
-(
-  cd apps/web
-  NEXT_DIST_DIR=.next-prod pnpm build
-)
+if [ -d "$WEB_DIST" ]; then
+  rm -rf "$WEB_PREV"
+  cp -a "$WEB_DIST" "$WEB_PREV"
+fi
+if ! (cd apps/web && NEXT_DIST_DIR=.next-prod pnpm build); then
+  rollback "web derlemesi basarisiz"
+  exit 1
+fi
 
 # Öğrenme otonomi flag'leri (Grup B, owner kararı) — PROD .env'de yoksa ekle.
 # Bunlar SIR DEĞİL, davranış toggle'ı: ortak env yükleyici API ve worker
@@ -175,9 +223,19 @@ wait_for() {
   return 1
 }
 
-systemctl is-active --quiet eyay-supervisor.service
-systemctl is-active --quiet eyay-web.service
-wait_for "api"  "curl -fsS http://127.0.0.1:9000/api/v1/health" 30
-wait_for "web"  "curl -fsSI http://127.0.0.1:3000/" 30
+# Yeniden başlatma sonrası sağlık: servisler aktif, API paper_safe/no_execution, web
+# cevap veriyor. Biri tutmazsa önceki sürüme dönülür ve servisler onunla kalkar.
+post_ok=0
+systemctl is-active --quiet eyay-supervisor.service || post_ok=1
+systemctl is-active --quiet eyay-web.service || post_ok=1
+[ "$post_ok" -eq 0 ] && { wait_for "api"  "healthy 9000" 30 || post_ok=1; }
+[ "$post_ok" -eq 0 ] && { wait_for "web"  "curl -fsSI http://127.0.0.1:3000/" 30 || post_ok=1; }
+if [ "$post_ok" -ne 0 ]; then
+  rollback "yeniden baslatma sonrasi saglik bozuk"
+  sudo systemctl restart eyay-supervisor.service
+  sudo systemctl restart eyay-web.service
+  wait_for "api (onceki surum)" "healthy 9000" 30 || true
+  exit 1
+fi
 
 echo "deploy: ok $(git rev-parse --short HEAD)"
