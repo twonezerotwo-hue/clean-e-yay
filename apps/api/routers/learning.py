@@ -141,6 +141,15 @@ def get_zero_two_strategy() -> dict:
     Sayılar flat-veri + örtüşen işlemlerle şişebilir → güven için ileri-veri şart."""
     return zero_two_strategy.viewmodel()
 
+@router.get("/learning/champion-replay")
+def get_champion_replay() -> dict:
+    """Şampiyon / aday kayıttan replay (ln_champ, salt ölçüm): bekleyen ağırlık önerisi
+    karar kaydındaki gerçek modül skorlarıyla canlı ağırlığa karşı; plasebo ve 'hep aşağı'
+    yan yana, fark gün kümeli %95 aralıkla. Terfi kararı owner'da."""
+    from packages.learning import champion_replay
+
+    return champion_replay.viewmodel()
+
 
 @router.get("/learning/council")
 def get_council() -> dict:
