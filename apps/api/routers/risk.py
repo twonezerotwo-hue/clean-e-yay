@@ -6,7 +6,8 @@ from __future__ import annotations
 
 from dataclasses import asdict
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
 
 from packages.data.registry import assets as asset_registry
 from packages.data.registry.loader import load_thresholds
@@ -14,6 +15,7 @@ from packages.paper import state as paper_state
 from packages.portfolio import build_portfolio_risk
 from packages.risk import correlation, stress
 from packages.risk import halt as halt_store
+from packages.risk import profile as user_profile
 from packages.risk.engine import RiskInput, risk_input_from_state
 
 router = APIRouter(tags=["risk"])
@@ -79,6 +81,34 @@ def get_correlation() -> dict:
         "equity_usd": round(ps.equity_usd, 2),
         "insufficient_pairs": insufficient,
     }
+
+
+@router.get("/risk/profile")
+def get_risk_profile() -> dict:
+    """Kullanıcı risk tercihleri ve RiskGate'in kullandığı etkin sınırlar (st_profile)."""
+    prof = user_profile.load()
+    gates = load_thresholds()["risk_gates"]
+    eff = user_profile.effective_limits(gates, prof)
+    return {"profile": prof, "effective": {k: eff.get(k) for k in user_profile.LIMIT_KEYS},
+            "global": {k: gates.get(k) for k in user_profile.LIMIT_KEYS}}
+
+
+class RiskProfileUpdate(BaseModel):
+    max_daily_loss_pct: float | None = None
+    max_drawdown_pct: float | None = None
+    max_open_positions: int | None = None
+    banned_symbols: list[str] | None = None
+    watchlist: list[str] | None = None
+
+
+@router.put("/risk/profile")
+def put_risk_profile(update: RiskProfileUpdate) -> dict:
+    """Profili günceller: limitler yalnız genel sınırdan sıkı olabilir (Iron Law 2)."""
+    try:
+        user_profile.save(update.model_dump(exclude_unset=True), load_thresholds()["risk_gates"])
+    except user_profile.ProfileError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return get_risk_profile()
 
 
 @router.get("/risk/stress")

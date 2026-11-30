@@ -159,6 +159,7 @@ REGISTRY: dict[str, str] = {
     "NEWS_EVENT_STUDY_PATH": "path",
     "NOTIFICATIONS_PATH": "path",
     "NOTIFICATIONS_HELD_PATH": "path",
+    "USER_PROFILE_PATH": "path",
     "OHLCV_CACHE_DIR": "path",
     "PAPER_ARCHIVE_DIR": "path",
     "PAPER_AUDIT_PATH": "path",

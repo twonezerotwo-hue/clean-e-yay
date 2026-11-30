@@ -30,6 +30,8 @@ import tempfile  # noqa: E402
 _NOTIF_DIR = tempfile.mkdtemp(prefix="eyay-test-notif-")
 os.environ.setdefault("NOTIFICATIONS_PATH", os.path.join(_NOTIF_DIR, "notifications.jsonl"))
 os.environ.setdefault("NOTIFICATIONS_HELD_PATH", os.path.join(_NOTIF_DIR, "notifications_held.jsonl"))
+# Kullanıcı risk profili (st_profile): suite gerçek data/runtime/user_profile.json'u okumasın.
+os.environ.setdefault("USER_PROFILE_PATH", os.path.join(_NOTIF_DIR, "user_profile.json"))
 # H17 — packages.paper.state STATE_PATH'i de import anında okur; collection'da
 # import eden test modülleri canlı data/runtime/paper_state.json'a dokunmasın.
 os.environ.setdefault(
