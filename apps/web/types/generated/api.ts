@@ -1515,6 +1515,7 @@ export type SystemRegistry = {
   flag_lifetimes?: Record<string, Record<string, string>>;
   data_licenses?: Record<string, Record<string, unknown>>;
   compliance?: Record<string, unknown>;
+  agent_eval?: Record<string, unknown>;
 };
 
 export type ComplianceLog = {

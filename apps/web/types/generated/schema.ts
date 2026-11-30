@@ -2826,6 +2826,10 @@ export interface components {
             compliance?: {
                 [key: string]: unknown;
             };
+            /** @description Ajan değerlendirme — etiketli setlerde haber sınıflandırıcı isabeti, enjeksiyon ret ve yanlış ret oranı (ln_agent_eval). */
+            agent_eval?: {
+                [key: string]: unknown;
+            };
         };
         /** @description Her yazma komutu (yetkisiz denemeler dahil) hash zincirli eklemeli kayıtta. */
         ComplianceLog: {

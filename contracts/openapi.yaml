@@ -3122,6 +3122,10 @@ components:
           type: object
           description: Uyum envanteri özeti — kapsam ve kayıt saklama süreleri (op_compliance).
           additionalProperties: true
+        agent_eval:
+          type: object
+          description: Ajan değerlendirme — etiketli setlerde haber sınıflandırıcı isabeti, enjeksiyon ret ve yanlış ret oranı (ln_agent_eval).
+          additionalProperties: true
 
     ComplianceLog:
       type: object

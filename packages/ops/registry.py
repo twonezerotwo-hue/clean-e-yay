@@ -67,7 +67,22 @@ def snapshot() -> dict[str, Any]:
         "flag_lifetimes": env_registry.LIFETIMES,
         "data_licenses": licenses.summary(),
         "compliance": _compliance(),
+        "agent_eval": _agent_eval(),
     }
+
+
+def _agent_eval() -> dict[str, Any]:
+    """Ajan değerlendirme özeti (ln_agent_eval): etiketli setlerde isabet ve ret oranları."""
+    try:
+        from packages.learning import agent_eval
+
+        rep = agent_eval.evaluate()
+    except Exception:
+        return {}
+    return {"news_event_type_accuracy": rep["news_event_type"]["accuracy"],
+            "injection_refusal_rate": rep["injection_guard"]["refusal_rate"],
+            "false_refusal_rate": rep["injection_guard"]["false_refusal_rate"],
+            "floors": rep["floors"]}
 
 
 def _compliance() -> dict[str, Any]:
