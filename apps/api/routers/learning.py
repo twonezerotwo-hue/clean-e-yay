@@ -151,6 +151,25 @@ def get_champion_replay() -> dict:
     return champion_replay.viewmodel()
 
 
+@router.get("/learning/research-report")
+def get_research_report() -> dict:
+    """Araştırma raporu (rs_reports): performans, karne, replay + yürüyen test, stres,
+    kapı karşı-olgu ve rejim tek belgede; sürüm damgası ve içerik özeti (report_id)."""
+    from packages.learning import research_report
+
+    return research_report.build()
+
+
+@router.get("/learning/research-report.csv")
+def get_research_report_csv(section: str | None = None) -> Response:
+    """Aynı rapor uzun biçimli CSV (report_id, bölüm, anahtar, değer)."""
+    from packages.learning import research_report
+
+    rep = research_report.build()
+    return Response(content=research_report.to_csv(rep, section), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="research_report_{rep["report_id"]}.csv"'})
+
+
 @router.get("/learning/council")
 def get_council() -> dict:
     """Konsey karnesi (read-only, PAPER_SAFE, SALT-ANALİZ). Katmanlar-arası
