@@ -55,6 +55,24 @@ def max_drawdown_r(outcomes: list) -> float | None:
     return round(dd, 3)
 
 
+def profit_factor(outcomes: list) -> float | None:
+    """Brüt kazanç / brüt kayıp (R). Kayıp yoksa ya da R'li işlem yoksa None."""
+    rs = [float(o.r_multiple) for o in outcomes if o.r_multiple is not None]
+    gain = sum(r for r in rs if r > 0)
+    loss = -sum(r for r in rs if r < 0)
+    return round(gain / loss, 3) if loss > 0 else None
+
+
+def cvar_r(outcomes: list, alpha: float = 0.05, min_n: int = 20) -> float | None:
+    """Koşullu riske maruz değer (R): en kötü %alpha işlemin ortalaması (kuyruk kaybı).
+    En az ``min_n`` R'li işlem yoksa None (kuyruk tahmini anlamsız)."""
+    rs = sorted(float(o.r_multiple) for o in outcomes if o.r_multiple is not None)
+    if len(rs) < min_n:
+        return None
+    k = max(1, math.ceil(len(rs) * alpha))
+    return round(sum(rs[:k]) / k, 3)
+
+
 def _close_at(symbol: str, when: datetime) -> float | None:
     from packages.data.providers.ohlcv import cache, history
 
@@ -128,4 +146,5 @@ def regime_calibration(outcomes: list) -> dict[str, dict[str, Any]]:
     return out
 
 
-__all__ = ["buy_and_hold", "cost_r", "max_drawdown_r", "regime_calibration", "significance", "trade_cost_r"]
+__all__ = ["buy_and_hold", "cost_r", "cvar_r", "max_drawdown_r", "profit_factor", "regime_calibration",
+           "significance", "trade_cost_r"]

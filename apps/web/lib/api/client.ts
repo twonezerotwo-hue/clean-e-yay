@@ -74,6 +74,13 @@ import type {
   TfScoringRaceView,
   TfScoringShadowView,
 } from "@/types/uncontracted";
+import type {
+  AdminRegistryView,
+  ChampionReplayView,
+  DecisionChainView,
+  RiskProfileUpdate,
+  RiskProfileView,
+} from "@/types/owner-views";
 
 // NEXT_PUBLIC_API_BASE_URL tercih edilen; NEXT_PUBLIC_API_BASE geriye dönük
 // uyumluluk için fallback olarak okunur. Boş bırakılırsa same-origin
@@ -564,11 +571,24 @@ export const api = {
   // Onay kuyruğu (owner kararı): sunucu yalnız eskimemiş adayları döndürür; onay/ret/geç
   // sonucu HTTP 200 + status/reason (engel de alan sonucudur, hata değil).
   manualReady: () => fetchJSON<ManualReadyQueue>("/api/v1/paper-trading/manual-ready"),
-  manualReadyAction: (manualId: string, action: "approve" | "reject" | "dismiss") =>
+  // note: owner'ın isteğe bağlı gerekçesi (ln_feedback) — karneye döner.
+  manualReadyAction: (manualId: string, action: "approve" | "reject" | "dismiss", note?: string) =>
     fetchJSON<ManualReadyActionResult>(
       `/api/v1/paper-trading/manual-ready/${encodeURIComponent(manualId)}/${action}`,
-      { method: "POST" },
+      note?.trim()
+        ? { method: "POST", body: JSON.stringify({ note: note.trim() }) }
+        : { method: "POST" },
     ),
+  // Karar zinciri (ui_cockpit + kh_explain): sinyal → gerekçe → risk → onay.
+  decisionChain: (symbol: string) =>
+    fetchJSON<DecisionChainView>(`/api/v1/decision/chain/${encodeURIComponent(symbol)}`),
+  // Kullanıcı risk tercihleri (ui_onboard): yalnız sıkılaştırır; gevşek değer 422 döner.
+  riskProfile: () => fetchJSON<RiskProfileView>("/api/v1/risk/profile"),
+  updateRiskProfile: (body: RiskProfileUpdate) =>
+    fetchJSON<RiskProfileView>("/api/v1/risk/profile", { method: "PUT", body: JSON.stringify(body) }),
+  // Yönetim (ui_admin): ayar ömürleri, veri lisansları, uyum, ajan değerlendirme.
+  adminRegistry: () => fetchJSON<AdminRegistryView>("/api/v1/system/registry"),
+  championReplay: () => fetchJSON<ChampionReplayView>("/api/v1/learning/champion-replay"),
   closePaperPosition: (positionId: string) =>
     fetchJSON<ClosePositionResult>(
       `/api/v1/paper-trading/positions/${positionId}/close`,

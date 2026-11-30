@@ -566,6 +566,24 @@ paths:
               schema:
                 $ref: "#/components/schemas/DecisionMatrix"
 
+  /api/v1/decision/chain/{symbol}:
+    get:
+      operationId: getDecisionChain
+      summary: Karar zinciri — her TF için sinyal → gerekçe (açıklama paketi) → risk → onay (read-only)
+      parameters:
+        - name: symbol
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+
   /api/v1/cockpit/brief:
     get:
       operationId: getCockpitBrief
@@ -4200,6 +4218,17 @@ components:
         by_timeframe:
           type: object
           additionalProperties: { $ref: "#/components/schemas/OutcomeBucket" }
+        cost_r: { type: number, nullable: true }
+        net_expectancy_r: { type: number, nullable: true }
+        max_drawdown_r: { type: number, nullable: true }
+        profit_factor:
+          type: number
+          nullable: true
+          description: Brüt kazanç / brüt kayıp (R); kayıp yoksa null.
+        cvar_95_r:
+          type: number
+          nullable: true
+          description: En kötü %5 işlemin ortalama R'si (kuyruk kaybı); 20 işlemden azsa null.
         excluded_from_learning: { type: integer }
         provenance_incomplete: { type: integer }
         execution_anomalies: { type: integer }

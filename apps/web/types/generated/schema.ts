@@ -603,6 +603,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/decision/chain/{symbol}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Karar zinciri — her TF için sinyal → gerekçe (açıklama paketi) → risk → onay (read-only) */
+        get: operations["getDecisionChain"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/cockpit/brief": {
         parameters: {
             query?: never;
@@ -3572,6 +3589,13 @@ export interface components {
             by_timeframe?: {
                 [key: string]: components["schemas"]["OutcomeBucket"];
             };
+            cost_r?: number | null;
+            net_expectancy_r?: number | null;
+            max_drawdown_r?: number | null;
+            /** @description Brüt kazanç / brüt kayıp (R); kayıp yoksa null. */
+            profit_factor?: number | null;
+            /** @description En kötü %5 işlemin ortalama R'si (kuyruk kaybı); 20 işlemden azsa null. */
+            cvar_95_r?: number | null;
             excluded_from_learning?: number;
             provenance_incomplete?: number;
             execution_anomalies?: number;
@@ -5694,6 +5718,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DecisionMatrix"];
+                };
+            };
+        };
+    };
+    getDecisionChain: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                symbol: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
         };

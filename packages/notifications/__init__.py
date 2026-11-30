@@ -205,7 +205,8 @@ def _publish(notif: Notification) -> None:
 
         _bus.publish(
             "notification.new",
-            {"id": notif.id, "type": notif.type, "priority": notif.priority},
+            {"id": notif.id, "type": notif.type, "priority": notif.priority,
+             "title": notif.title, "body_short": notif.body_short},
         )
     except Exception:
         pass

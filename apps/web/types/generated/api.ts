@@ -919,6 +919,13 @@ export type LearningPerformance = {
   sharpe?: number | null;
   sample_sufficient: boolean;
   by_timeframe?: Record<string, OutcomeBucket>;
+  cost_r?: number | null;
+  net_expectancy_r?: number | null;
+  max_drawdown_r?: number | null;
+  /** Brüt kazanç / brüt kayıp (R); kayıp yoksa null. */
+  profit_factor?: number | null;
+  /** En kötü %5 işlemin ortalama R'si; 20 işlemden azsa null. */
+  cvar_95_r?: number | null;
   excluded_from_learning?: number;
   provenance_incomplete?: number;
   execution_anomalies?: number;

@@ -144,6 +144,8 @@ export function Layer0ApprovalQueue() {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [busyId, setBusyId] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
+  // Owner'ın isteğe bağlı gerekçesi (aday başına) — karneye döner (ln_feedback).
+  const [notes, setNotes] = useState<Record<string, string>>({});
 
   // Yalnız kalan süre göstergesi için görsel saat (veri çekmez).
   useEffect(() => {
@@ -169,8 +171,13 @@ export function Layer0ApprovalQueue() {
   const run = async (item: ManualReadyTrade, action: Action) => {
     setBusyId(item.id);
     try {
-      const res = await act.mutateAsync({ manualId: item.id, action });
+      const res = await act.mutateAsync({ manualId: item.id, action, note: notes[item.id] });
       setOutcome(outcomeOf(item, action, res));
+      setNotes((n) => {
+        const next = { ...n };
+        delete next[item.id];
+        return next;
+      });
     } catch (err) {
       const message = err instanceof Error ? err.message : "";
       setOutcome({
@@ -228,6 +235,14 @@ export function Layer0ApprovalQueue() {
                 </span>
               </div>
               <DecisionCard view={selectDecisionCard(findTicket(item, tickets.data?.tickets))} />
+              <input
+                value={notes[item.id] ?? ""}
+                onChange={(e) => setNotes((n) => ({ ...n, [item.id]: e.target.value }))}
+                maxLength={280}
+                placeholder="Gerekçe (isteğe bağlı)"
+                aria-label={`${item.symbol} ${item.timeframe} karar gerekçesi`}
+                className="mt-1.5 w-full rounded-lg border border-white/10 bg-black/25 px-2 py-1 text-[10px] text-white/80 placeholder:text-white/30 focus:border-amber-300/40 focus:outline-none"
+              />
               <div className="mt-1.5 grid grid-cols-3 gap-1.5">
                 <button
                   type="button"

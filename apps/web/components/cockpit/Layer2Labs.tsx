@@ -7,8 +7,11 @@ import {
   ColorType,
   CrosshairMode,
   HistogramSeries,
+  LineStyle,
   createChart,
+  createSeriesMarkers,
   type CandlestickData,
+  type SeriesMarker,
   type HistogramData,
   type MouseEventParams,
   type Time,
@@ -40,12 +43,14 @@ import {
   useConflictGateValidation,
   useCockpitBrief,
   useDataSnapshot,
+  useDecisionChain,
   useDecisionMatrix,
   useElliottScenario,
   useExhaustionScore,
   useLiquiditySweepAnalysis,
   useLocationScore,
   useMarketSessionAsset,
+  useNewsCurrent,
   useNotifications,
   useReplayBacktest,
   useReplayDecisionTrace,
@@ -718,18 +723,62 @@ export function Layer2AssetDrilldownPanel({ selectedSymbol }: Layer2AssetPanelPr
   );
 }
 
+// Grafik bindirmeleri (ui_charts): bölge çizgileri ve haber/ajan pinleri. Konum yalnız
+// gösterim içindir (pin, içine düştüğü mumun zamanına oturur); karar hesabı yok.
+type ChartLevel = { price: number; color: string; title: string };
+type ChartPin = { ts: string; above: boolean; color: string; text: string };
+
+function snapPins(pins: ChartPin[], times: number[]): SeriesMarker<Time>[] {
+  if (!times.length) return [];
+  // Aynı mumdaki aynı yönlü pinler tek işarette birleşir ("H×5").
+  const grouped = new Map<string, { marker: SeriesMarker<Time>; count: number }>();
+  for (const pin of pins) {
+    const t = toUtcTimestamp(pin.ts);
+    if (t == null || t < times[0]) continue;
+    let lo = 0;
+    let hi = times.length - 1;
+    while (lo < hi) {
+      const mid = Math.ceil((lo + hi) / 2);
+      if (times[mid] <= t) lo = mid;
+      else hi = mid - 1;
+    }
+    const key = `${times[lo]}|${pin.above}|${pin.text}`;
+    const hit = grouped.get(key);
+    if (hit) {
+      hit.count += 1;
+      hit.marker.text = `${pin.text}×${hit.count}`;
+      continue;
+    }
+    grouped.set(key, {
+      count: 1,
+      marker: {
+        time: times[lo] as UTCTimestamp,
+        position: pin.above ? "aboveBar" : "belowBar",
+        color: pin.color,
+        shape: pin.above ? "arrowDown" : "arrowUp",
+        text: pin.text,
+      },
+    });
+  }
+  return [...grouped.values()].map((g) => g.marker).sort((a, b) => Number(a.time) - Number(b.time));
+}
+
 function Layer2ExchangeChart({
   bars,
   symbol,
   timeframe,
   isLoading,
   windowMode,
+  levels = [],
+  pins = [],
 }: {
   bars: ChartBar[];
   symbol: string;
   timeframe: ChartTimeframe;
   isLoading: boolean;
   windowMode: ChartWindowMode;
+  levels?: ChartLevel[];
+  pins?: ChartPin[];
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const chartData = useMemo(() => toExchangeChartData(bars), [bars]);
@@ -833,6 +882,19 @@ function Layer2ExchangeChart({
     });
     volumeSeries.setData(volumeData);
 
+    levels.forEach((level) =>
+      candleSeries.createPriceLine({
+        price: level.price,
+        color: level.color,
+        lineWidth: 1,
+        lineStyle: LineStyle.Dashed,
+        axisLabelVisible: false,
+        title: level.title,
+      }),
+    );
+    const markers = snapPins(pins, chartData.map((bar) => Number(bar.time)));
+    if (markers.length) createSeriesMarkers(candleSeries, markers);
+
     const range = latestChartWindowRange(chartData.length, windowMode, compact);
     if (range) chart.timeScale().setVisibleLogicalRange(range);
     else chart.timeScale().fitContent();
@@ -860,7 +922,7 @@ function Layer2ExchangeChart({
       chart.unsubscribeCrosshairMove(handleMove);
       chart.remove();
     };
-  }, [chartData, latest, volumeData, windowMode]);
+  }, [chartData, latest, volumeData, windowMode, levels, pins]);
 
   return (
     <div className="layer2-exchange-chart">
@@ -928,6 +990,38 @@ export function Layer2TechnicalChartPanel({ selectedSymbol }: Layer2AssetPanelPr
   const tableBars = bars.slice(-10).reverse();
   const chartStatus = chartQuery.isError ? "ERROR" : technical?.status ?? "OK";
 
+  // Bindirmeler: en yakın 3 bölge, varlığı etkileyen haberler ve karar zincirinin notu.
+  const zoneQuery = useZoneAnalysis(activeSymbol, timeframe);
+  const news = useNewsCurrent();
+  const chain = useDecisionChain(activeSymbol);
+  const levels = useMemo<ChartLevel[]>(() => {
+    const zones = [...(zoneQuery.data?.zones ?? [])]
+      .filter((z) => z.price_low != null && z.price_high != null)
+      .sort((a, b) => Math.abs(a.distance_pct ?? 1e9) - Math.abs(b.distance_pct ?? 1e9))
+      .slice(0, 3);
+    return zones.flatMap((z) => {
+      const support = (z.kind ?? "").toLowerCase().includes("support");
+      const color = support ? "rgba(52, 211, 153, 0.7)" : "rgba(251, 113, 133, 0.7)";
+      const tag = support ? "Destek" : "Direnç";
+      return [
+        { price: z.price_low as number, color, title: tag },
+        { price: z.price_high as number, color, title: "" },
+      ];
+    });
+  }, [zoneQuery.data]);
+  const agentNote = chain.data?.timeframes.find((row) => row.timeframe === timeframe)?.explanation.why_now ?? null;
+  const pins = useMemo<ChartPin[]>(() => {
+    const out: ChartPin[] = [];
+    for (const h of news.data?.headlines ?? []) {
+      const impact = h.asset_impact?.[activeSymbol];
+      if (!impact) continue;
+      out.push({ ts: h.ts, above: impact < 0, color: impact < 0 ? "#fb7185" : "#34d399", text: "H" });
+    }
+    const last = bars.length ? bars[bars.length - 1] : null;
+    if (agentNote && last) out.push({ ts: last.ts, above: true, color: "#22d3ee", text: "E-yAy" });
+    return out;
+  }, [news.data, activeSymbol, agentNote, bars]);
+
   return (
     <section className="layer2-chart-panel">
       <div className="layer2-chart-head">
@@ -979,7 +1073,18 @@ export function Layer2TechnicalChartPanel({ selectedSymbol }: Layer2AssetPanelPr
             timeframe={timeframe}
             isLoading={chartQuery.isLoading || chartQuery.isFetching}
             windowMode={windowMode}
+            levels={levels}
+            pins={pins}
           />
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-white/45">
+            <span><span className="text-emerald-300">- -</span> destek / <span className="text-rose-300">- -</span> direnç bölgesi</span>
+            <span><span className="text-emerald-300">▲</span>/<span className="text-rose-300">▼</span> H: varlığı etkileyen haber</span>
+            {agentNote ? (
+              <span className="min-w-0 truncate" title={agentNote}>
+                <span className="text-cyan-300">▼ E-yAy:</span> {agentNote}
+              </span>
+            ) : null}
+          </div>
         </div>
 
         <aside className="layer2-chart-side">

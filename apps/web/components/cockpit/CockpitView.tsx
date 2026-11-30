@@ -60,6 +60,10 @@ import { DiscoveryPanel } from "@/components/panels/DiscoveryPanel";
 import { ThresholdAutotunePanel } from "@/components/panels/ThresholdAutotunePanel";
 import { ThresholdAbPanel } from "@/components/panels/ThresholdAbPanel";
 import { LearningBrainPanel } from "@/components/panels/LearningBrainPanel";
+import { DecisionChainPanel } from "@/components/panels/DecisionChainPanel";
+import { RiskProfilePanel } from "@/components/panels/RiskProfilePanel";
+import { AdminPanel } from "@/components/panels/AdminPanel";
+import { PerformanceScorecardPanel } from "@/components/panels/PerformanceScorecardPanel";
 import type { CockpitBrief } from "@/types/generated/api";
 
 import { HolographicSignalDeck } from "./HolographicSignalDeck";
@@ -1271,6 +1275,8 @@ export function CockpitView() {
   } else if (activeLayer === 1) {
     const layer1Items: Layer1StackItem[] = [
       { key: "holographic_signals", label: "Sinyal Kartlari", node: <HolographicSignalDeck brief={brief} /> },
+      // Karar kokpiti: seçili varlıkta sinyal → gerekçe → risk → onay (açıklama paketiyle).
+      { key: "decision_chain", label: "Karar Zinciri", node: <DecisionChainPanel /> },
       {
         // Heart — mevcut Asset Card'in HEMEN ardına "Yeni Asset Fırsatları".
         // Veri: mevcut /api/v1/ideas. Detay → mevcut Soul asset incelemesi
@@ -1444,6 +1450,15 @@ export function CockpitView() {
           </LayerHeader>
 
           <Layer2DetailGroup
+            index="00"
+            title="Performans Karnesi"
+            detail="Win rate'in yaninda beklenti, maliyet sonrasi net, profit factor, Sharpe, en buyuk dusus, CVaR ve rejim kalibrasyonu; temiz kohorttan."
+            badge="read-only"
+          >
+            <PerformanceScorecardPanel />
+          </Layer2DetailGroup>
+
+          <Layer2DetailGroup
             index="01"
             title="Ne Ogrendim — Kitap Denetimi"
             detail="Acik islemlerdeki mantik hatalarini kapanis beklemeden gosterir: ayni varlikta zit yon, tek varlikta asiri yogunlasma, ayni sinyalin TF'lere kopyalanmasi, tek-yon kitap."
@@ -1456,11 +1471,13 @@ export function CockpitView() {
           <Layer2DetailGroup
             index="02"
             title="Sistem Yonetimi"
-            detail="Owner kontrolu: governor ozeti."
+            detail="Owner kontrolu: risk tercihlerin ve izleme listen, terfi paketi, ayar omurleri, lisans, uyum, ajan kapilari ve alarmlar; governor ozeti."
             badge="owner kontrolu"
             badgeTone="border-emerald-400/30 bg-emerald-400/10 text-emerald-200"
           >
             <div className="grid gap-3 lg:grid-cols-2">
+              <RiskProfilePanel />
+              <AdminPanel />
               <div className="lg:col-span-2"><GovernorPanel /></div>
             </div>
           </Layer2DetailGroup>
