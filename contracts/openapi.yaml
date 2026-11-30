@@ -744,6 +744,39 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ExitForensicsView" }
 
+  /api/v1/learning/research-report:
+    get:
+      operationId: getLearningResearchReport
+      summary: Araştırma raporu — performans, karne, replay + yürüyen test, stres, kapı karşı-olgu, rejim; sürümlü (read-only)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [report_id, generated_at, versions, sections]
+                properties:
+                  report_id: { type: string }
+                  generated_at: { type: string }
+                  versions: { type: object, additionalProperties: { type: string, nullable: true } }
+                  sections: { type: object, additionalProperties: true }
+
+  /api/v1/learning/research-report.csv:
+    get:
+      operationId: getLearningResearchReportCsv
+      summary: Aynı rapor uzun biçimli CSV (report_id, section, key, value)
+      parameters:
+        - in: query
+          name: section
+          schema: { type: string, nullable: true }
+      responses:
+        "200":
+          description: OK
+          content:
+            text/csv:
+              schema: { type: string }
+
   /api/v1/learning/champion-replay:
     get:
       operationId: getLearningChampionReplay
