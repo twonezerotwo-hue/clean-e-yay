@@ -744,6 +744,19 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ExitForensicsView" }
 
+  /api/v1/learning/champion-replay:
+    get:
+      operationId: getLearningChampionReplay
+      summary: Bekleyen ağırlık önerisi karar kaydından replay ile canlı ağırlığa karşı (salt ölçüm)
+      responses:
+        "200":
+          description: OK (rapor yoksa status=NO_DATA)
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+
   /api/v1/learning/exit-backtest:
     get:
       operationId: getLearningExitBacktest

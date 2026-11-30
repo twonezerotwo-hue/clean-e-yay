@@ -681,6 +681,20 @@ def run_once() -> dict:
         gate_counterfactual_status = f"ERROR:{type(exc).__name__}"
         errors.append(_err("gate_counterfactual", exc))
 
+    # Şampiyon / aday kayıttan replay (ln_champ, salt ölçüm): bekleyen ağırlık
+    # önerisi karar kaydındaki gerçek modül skorlarıyla canlı ağırlığa karşı; günde bir.
+    champion_replay_status = "ERROR"
+    laps.append(("champion_replay", time.monotonic()))
+    try:
+        from packages.learning import champion_replay as _cr
+        cr = _cr.run_if_due()
+        champion_replay_status = str(cr.get("status", "UNKNOWN"))
+        if champion_replay_status == "OK":
+            log.info("champion_replay: verdict=%s n=%s", cr.get("verdict"), cr.get("samples"))
+    except Exception as exc:  # defensive — worker patlamamalı
+        champion_replay_status = f"ERROR:{type(exc).__name__}"
+        errors.append(_err("champion_replay", exc))
+
     # Konsey karnesi (SALT-ANALİZ, flag YOK). Katmanlar-arası kombinasyon
     # analizi: modül yayılımları + ikili çiftler + rejim/güven kırılımları +
     # veriden-türetilen sanki-filtreler. Owner 2026-07-12 elle analizinin
@@ -833,6 +847,7 @@ def run_once() -> dict:
         "zone_proposer_status": zone_proposer_status,  # Aday bölge önericisi (makine ADAY önerir, owner süzer; SALT-ANALİZ)
         "council_status": council_status,  # Konsey karnesi (katmanlar-arası kombinasyon; SALT-ANALİZ)
         "gate_counterfactual_status": gate_counterfactual_status,  # kapı karşı-olgu defteri (salt ölçüm)
+        "champion_replay_status": champion_replay_status,  # aday ağırlık kayıttan replay (salt ölçüm)
         "subsignal_scorecard_status": subsignal_scorecard_status,  # D5 sinyal karnesi (DISABLED=flag OFF)
         "tf_scoring_v2_shadow_status": tf_scoring_v2_shadow_status,  # v4 teknik yönü (gölge)
         "tf_scoring_race_status": tf_scoring_race_status,  # teknik oy yarışı

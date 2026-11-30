@@ -116,6 +116,16 @@ def get_exit_backtest() -> dict:
     return exit_backtest.viewmodel()
 
 
+@router.get("/learning/champion-replay")
+def get_champion_replay() -> dict:
+    """Şampiyon / aday kayıttan replay (ln_champ, salt ölçüm): bekleyen ağırlık önerisi
+    karar kaydındaki gerçek modül skorlarıyla canlı ağırlığa karşı; plasebo ve 'hep aşağı'
+    yan yana, fark gün kümeli %95 aralıkla. Terfi kararı owner'da."""
+    from packages.learning import champion_replay
+
+    return champion_replay.viewmodel()
+
+
 @router.get("/learning/council")
 def get_council() -> dict:
     """Konsey karnesi (read-only, PAPER_SAFE, SALT-ANALİZ). Katmanlar-arası
