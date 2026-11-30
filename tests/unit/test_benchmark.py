@@ -22,6 +22,15 @@ def test_max_drawdown_follows_close_order():
     assert benchmark.max_drawdown_r([]) is None
 
 
+def test_profit_factor_and_cvar():
+    rows = [SimpleNamespace(r_multiple=r) for r in [2.0, -1.0, 1.0, -1.0, None]]
+    assert benchmark.profit_factor(rows) == 1.5                # 3 / 2
+    assert benchmark.profit_factor([SimpleNamespace(r_multiple=1.0)]) is None  # kayıp yok
+    assert benchmark.cvar_r(rows) is None                      # 20 işlemden az → tahmin yok
+    tail = [SimpleNamespace(r_multiple=float(r)) for r in [-3, -2] + [1] * 38]
+    assert benchmark.cvar_r(tail) == -2.5                      # 40 × %5 = 2 en kötü işlem
+
+
 def test_buy_and_hold_uses_disk_prices_and_costs(monkeypatch):
     from packages.data.providers.ohlcv import cache
     bars = [OHLCVBar(symbol="BTCUSD", timeframe="1d", ts=T0 + timedelta(days=i), open=100 + i,

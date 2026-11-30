@@ -68,6 +68,9 @@ def _performance_snapshot(outcomes: list) -> dict:
         if r_rows else None
     )
     result["max_drawdown_r"] = benchmark.max_drawdown_r(outcomes)
+    # Performans karnesi (ui_perf): kazanç/kayıp oranı ve en kötü %5'in ortalaması.
+    result["profit_factor"] = benchmark.profit_factor(outcomes)
+    result["cvar_95_r"] = benchmark.cvar_r(outcomes)
     try:
         equity0 = float(load_thresholds()["paper_trading"]["initial_equity_usd"])
     except (OSError, KeyError, ValueError, TypeError):

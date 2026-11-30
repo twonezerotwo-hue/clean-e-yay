@@ -4,6 +4,21 @@ import { useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { qk } from "@/lib/queries/keys";
+import { showSystemNotification } from "@/lib/systemNotify";
+
+type StreamPayload = Record<string, unknown>;
+
+function payload(event: Event): StreamPayload {
+  try {
+    const parsed = JSON.parse((event as MessageEvent<string>).data ?? "{}") as StreamPayload;
+    // Bus zarfı {type, data} ya da düz yük olabilir.
+    return (parsed.data && typeof parsed.data === "object" ? parsed.data : parsed) as StreamPayload;
+  } catch {
+    return {};
+  }
+}
+
+const str = (v: unknown): string => (typeof v === "string" ? v : v == null ? "" : String(v));
 
 /**
  * SSE — tek EventSource bağlantısı. Backend agent event'lerini push'lar,
@@ -45,9 +60,30 @@ export function useEventStream() {
         qc.invalidateQueries({ queryKey: qk.agentBriefing });
       });
 
-      es.addEventListener("notification.new", () => {
+      es.addEventListener("notification.new", (event) => {
         qc.invalidateQueries({ queryKey: qk.notifications });
+        // Ses ve mobil: kritik/yüksek bildirim işletim sistemi bildirimine düşer (owner açtıysa).
+        const p = payload(event);
+        if (p.priority === "critical" || p.priority === "high") {
+          void showSystemNotification(str(p.title) || "E-yAy", str(p.body_short), `notif-${str(p.id)}`);
+        }
       });
+
+      // Pozisyon masası: açılış/kapanış anında defter ve kitap tazelenir.
+      const onPosition = (kind: "opened" | "closed") => (event: Event) => {
+        qc.invalidateQueries({ queryKey: qk.paperTradingState });
+        qc.invalidateQueries({ queryKey: qk.decisionMatrix });
+        qc.invalidateQueries({ queryKey: qk.manualReady });
+        const p = payload(event);
+        const head = `${str(p.symbol)} ${str(p.side).toUpperCase()} ${str(p.timeframe)}`.trim();
+        void showSystemNotification(
+          kind === "opened" ? `Paper açıldı · ${head}` : `Paper kapandı · ${head}`,
+          kind === "opened" ? `Boyut $${str(p.size_usd)}` : `PnL $${str(p.pnl_usd)} · ${str(p.reason)}`,
+          `pos-${kind}-${str(p.id)}`,
+        );
+      };
+      es.addEventListener("position.opened", onPosition("opened"));
+      es.addEventListener("position.closed", onPosition("closed"));
 
       es.addEventListener("error", () => {
         // Bağlantı koptu — exponential backoff (max 30sn).

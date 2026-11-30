@@ -16,6 +16,12 @@ import {
 import type { ChatResponse, Notification, NotificationPriority } from "@/types/generated/api";
 import { normalizeVoiceText } from "@/lib/voiceText";
 import { startLocalVoiceStream, type LocalVoiceStreamHandle } from "@/lib/voiceStream";
+import {
+  disableSystemNotify,
+  enableSystemNotify,
+  systemNotifyEnabled,
+  systemNotifySupported,
+} from "@/lib/systemNotify";
 
 type BellMode = "feed" | "ask";
 type AssistantMessage = { role: "user" | "agent"; text: string; meta?: ChatResponse };
@@ -205,6 +211,9 @@ export function NotificationBell() {
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<AssistantMessage[]>([]);
   const [voiceEnabled, setVoiceEnabled] = useState(true);
+  // Telefon/masaüstü bildirimi (ui_voice) — izin ve tercih tarayıcıda; SSR'de kapalı başlar.
+  const [pushOn, setPushOn] = useState(false);
+  useEffect(() => setPushOn(systemNotifyEnabled()), []);
   const [speaking, setSpeaking] = useState(false);
   const [voiceLoading, setVoiceLoading] = useState(false);
   const [voiceError, setVoiceError] = useState<string | null>(null);
@@ -577,6 +586,23 @@ export function NotificationBell() {
               </div>
             </div>
             <div className="flex items-center gap-1.5">
+              {systemNotifySupported() ? (
+                <button
+                  type="button"
+                  title="Kritik/yüksek bildirimler ve pozisyon açılış/kapanışı telefon veya masaüstü bildirimine düşer"
+                  onClick={() => {
+                    if (pushOn) {
+                      disableSystemNotify();
+                      setPushOn(false);
+                    } else {
+                      void enableSystemNotify().then(setPushOn);
+                    }
+                  }}
+                  className={`floating-notification-chip ${pushOn ? "is-active" : ""}`}
+                >
+                  {pushOn ? "Bildirim açık" : "Bildirim kapalı"}
+                </button>
+              ) : null}
               <button
                 type="button"
                 onClick={() => setVoiceEnabled((value) => !value)}
