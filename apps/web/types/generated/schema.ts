@@ -2822,6 +2822,10 @@ export interface components {
             data_licenses?: {
                 [key: string]: Record<string, never>;
             };
+            /** @description Uyum envanteri özeti — kapsam ve kayıt saklama süreleri (op_compliance). */
+            compliance?: {
+                [key: string]: unknown;
+            };
         };
         /** @description Her yazma komutu (yetkisiz denemeler dahil) hash zincirli eklemeli kayıtta. */
         ComplianceLog: {

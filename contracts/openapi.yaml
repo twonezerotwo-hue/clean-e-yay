@@ -3118,6 +3118,10 @@ components:
           type: object
           description: Kaynak (fetcher) başına kullanım ve gösterim hakkı özeti (op_license).
           additionalProperties: { type: object }
+        compliance:
+          type: object
+          description: Uyum envanteri özeti — kapsam ve kayıt saklama süreleri (op_compliance).
+          additionalProperties: true
 
     ComplianceLog:
       type: object
