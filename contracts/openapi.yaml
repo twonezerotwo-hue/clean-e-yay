@@ -1407,11 +1407,13 @@ paths:
   /api/v1/stream:
     get:
       operationId: streamEvents
-      summary: Server-Sent Events — agent event akışı (tick.complete, notification.new)
+      summary: Server-Sent Events — agent event akışı (tick.complete, notification.new, position.opened, position.closed)
       description: >
         text/event-stream. Tek bağlantı açık kalır; sunucu agent
         event'lerini push'lar. UI EventSource ile dinler. Request-scoped
-        stream (arka plan döngüsü değil).
+        stream (arka plan döngüsü değil). position.opened {id, symbol, side,
+        timeframe, size_usd, decision_id} ve position.closed {id, symbol, side,
+        timeframe, pnl_usd, reason} tick.complete'in hemen ardından gelir.
       responses:
         "200":
           description: SSE stream (text/event-stream)
