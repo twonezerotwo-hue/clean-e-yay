@@ -160,6 +160,7 @@ def test_run_if_due_writes_once_after_quarter_past_midnight(tmp_path, monkeypatc
     monkeypatch.setenv("PAPER_STATE_PATH", str(tmp_path / "ps.json"))
     monkeypatch.setenv("NEWS_EVENT_LEDGER_PATH", str(tmp_path / "news.jsonl"))
     monkeypatch.setenv("NOTIFICATIONS_PATH", str(tmp_path / "notifs.jsonl"))
+    monkeypatch.setenv("NOTIFY_QUIET_HOURS", "off")   # gerçek saatle yazılan bildirim gece bekletilmesin
     monkeypatch.setattr("packages.notifications.NOTIFICATIONS_PATH", tmp_path / "notifs.jsonl")
     monkeypatch.setattr(dr, "_closed_trades", lambda: [])
     monkeypatch.setattr("packages.data.registry.assets.trade_symbols", lambda: ["BTCUSD"])

@@ -2198,7 +2198,7 @@ export interface components {
             id: string;
             ts: string;
             /** @enum {string} */
-            type: "ticket_created" | "ticket_expiring" | "ticket_expired" | "ticket_blocked" | "recheck_exit_recommend" | "recheck_reduce" | "risk_gate_changed" | "risk_kill_switch" | "catalyst_imminent" | "dqs_dropped" | "position_near_sl" | "position_near_tp" | "zone_candidate" | "event_outcome" | "review_recommendation" | "ops_alert";
+            type: "ticket_created" | "ticket_expiring" | "ticket_expired" | "ticket_blocked" | "recheck_exit_recommend" | "recheck_reduce" | "risk_gate_changed" | "risk_kill_switch" | "catalyst_imminent" | "dqs_dropped" | "position_near_sl" | "position_near_tp" | "zone_candidate" | "event_outcome" | "review_recommendation" | "ops_alert" | "quiet_digest";
             /** @enum {string} */
             priority: "critical" | "high" | "medium" | "low";
             title: string;
@@ -2212,6 +2212,8 @@ export interface components {
                 [key: string]: unknown;
             }[];
             ack?: boolean;
+            /** @description Son 60 dakikada birleştirilen aynı bildirim sayısı (0 = tekrar yok). */
+            repeats?: number;
         };
         NotificationList: {
             notifications: components["schemas"]["Notification"][];
@@ -5154,6 +5156,8 @@ export interface operations {
             query?: {
                 limit?: number;
                 unread_only?: boolean;
+                /** @description time (en yeni önce) ya da priority (kritik → düşük, sonra yenilik) */
+                sort?: "time" | "priority";
             };
             header?: never;
             path?: never;

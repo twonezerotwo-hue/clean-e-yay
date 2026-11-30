@@ -232,6 +232,7 @@ def test_notify_new_strong_zone(tmp_path, monkeypatch):
     (prev yok) → sessiz."""
     import packages.notifications as notif
     monkeypatch.setattr(notif, "NOTIFICATIONS_PATH", tmp_path / "notif.jsonl")
+    monkeypatch.setenv("NOTIFY_QUIET_HOURS", "off")   # gerçek saatle yazılan bildirim gece bekletilmesin
 
     prev = {"assets": [{"symbol": "TLT", "zones": [
         {"low": 80.0, "high": 82.0, "confluence": 5}]}]}

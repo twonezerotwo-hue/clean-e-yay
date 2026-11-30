@@ -292,6 +292,10 @@ paths:
         - in: query
           name: unread_only
           schema: { type: boolean, default: false }
+        - in: query
+          name: sort
+          description: time (en yeni önce) ya da priority (kritik → düşük, sonra yenilik)
+          schema: { type: string, enum: [time, priority], default: time }
       responses:
         "200":
           description: OK
@@ -2285,6 +2289,8 @@ components:
             - review_recommendation
             # Operasyon alarmı: tick, veri kaynağı, kota, yedek (2026-10-30; işlem önerisi değil).
             - ops_alert
+            # Sessiz saat özeti (2026-11-30, ag_notify): gece bekletilen orta/düşük bildirimler.
+            - quiet_digest
         priority:
           type: string
           enum: [critical, high, medium, low]
@@ -2301,6 +2307,9 @@ components:
             type: object
             additionalProperties: true
         ack: { type: boolean }
+        repeats:
+          type: integer
+          description: Son 60 dakikada birleştirilen aynı bildirim sayısı (0 = tekrar yok).
 
     NotificationList:
       type: object

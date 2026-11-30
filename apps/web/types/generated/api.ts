@@ -777,6 +777,7 @@ export type NotificationType =
   | "event_outcome"
   | "review_recommendation"
   | "ops_alert"
+  | "quiet_digest"
   | "recheck_exit_recommend"
   | "recheck_reduce"
   | "risk_gate_changed"
@@ -802,6 +803,7 @@ export type Notification = {
   brief_id?: string | null;
   actions?: { label: string; deep_link?: string }[];
   ack: boolean;
+  repeats?: number;
 };
 
 export type NotificationList = {

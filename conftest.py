@@ -27,10 +27,9 @@ os.environ.setdefault("TEST_USE_MOCK", "true")
 # data/runtime/notifications.jsonl'a yazamaz.
 import tempfile  # noqa: E402
 
-os.environ.setdefault(
-    "NOTIFICATIONS_PATH",
-    os.path.join(tempfile.mkdtemp(prefix="eyay-test-notif-"), "notifications.jsonl"),
-)
+_NOTIF_DIR = tempfile.mkdtemp(prefix="eyay-test-notif-")
+os.environ.setdefault("NOTIFICATIONS_PATH", os.path.join(_NOTIF_DIR, "notifications.jsonl"))
+os.environ.setdefault("NOTIFICATIONS_HELD_PATH", os.path.join(_NOTIF_DIR, "notifications_held.jsonl"))
 # H17 — packages.paper.state STATE_PATH'i de import anında okur; collection'da
 # import eden test modülleri canlı data/runtime/paper_state.json'a dokunmasın.
 os.environ.setdefault(
