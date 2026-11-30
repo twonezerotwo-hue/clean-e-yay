@@ -1,6 +1,6 @@
 # Sözleşme borcu (B1): kodda olup contracts/openapi.yaml'da OLMAYAN route'lar.
 # Bu liste yalnız KÜÇÜLEBİLİR. Yeni route önce openapi.yaml'a eklenir (+ make codegen).
-# YEREL GEÇİCİ (30 Kasım 2026): risk/profile (GET, PUT), learning/champion-replay, learning/research-report(.csv) main'de sözleşmede; yerel openapi.yaml diğer oturumun açık işi. Sözleşme birleşince silinir.
+# YEREL GEÇİCİ (30 Kasım 2026): risk/profile (GET, PUT), learning/champion-replay, learning/research-report(.csv), learning/owner-feedback main'de sözleşmede; yerel openapi.yaml diğer oturumun açık işi. Sözleşme birleşince silinir.
 DELETE /api/v1/assets/custom/{symbol}
 DELETE /api/v1/paper-trading/orders
 DELETE /api/v1/paper-trading/orders/{order_id}
@@ -15,6 +15,7 @@ GET /api/v1/learning/edge-report
 GET /api/v1/learning/entry-exit-quality
 GET /api/v1/learning/evidence-bus
 GET /api/v1/learning/guard-safety
+GET /api/v1/learning/owner-feedback
 GET /api/v1/learning/research-report
 GET /api/v1/learning/research-report.csv
 GET /api/v1/learning/threshold-ab
