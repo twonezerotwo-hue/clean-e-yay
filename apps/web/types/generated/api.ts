@@ -1460,6 +1460,17 @@ export type StressReport = {
   per_position?: { symbol?: string; exposure_usd?: number; worst_day_pct?: number }[];
   exceeds_daily_limit?: boolean;
   note?: string;
+  max_drawdown_limit_pct?: number;
+  scenarios?: {
+    name?: string; label?: string; from?: string; to?: string;
+    covered?: string[]; uncovered?: string[];
+    loss_pct?: number; worst_day_loss_pct?: number;
+    exceeds_drawdown_limit?: boolean; exceeds_daily_limit?: boolean;
+  }[];
+  limit_suggestion?: {
+    exposure_scale?: number; binding?: string | null;
+    by_limit?: Record<string, number>; note?: string;
+  };
 };
 
 export type SystemMetrics = {
@@ -1481,6 +1492,8 @@ export type SystemRegistry = {
   prompts: Record<string, string>;
   learning_engines: Record<string, string | null>;
   history?: Record<string, Record<string, unknown>[]>;
+  flag_lifetimes?: Record<string, Record<string, string>>;
+  data_licenses?: Record<string, Record<string, unknown>>;
 };
 
 export type ComplianceLog = {

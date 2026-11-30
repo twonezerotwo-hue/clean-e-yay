@@ -2633,6 +2633,29 @@ export interface components {
             }[];
             exceeds_daily_limit?: boolean;
             note?: string;
+            max_drawdown_limit_pct?: number;
+            /** @description Adlandırılmış senaryolar (2008, COVID, 2022, FTX, Ağustos 2024) açık kitaba gerçek getirilerle. */
+            scenarios?: {
+                name?: string;
+                label?: string;
+                from?: string;
+                to?: string;
+                covered?: string[];
+                uncovered?: string[];
+                loss_pct?: number;
+                worst_day_loss_pct?: number;
+                exceeds_drawdown_limit?: boolean;
+                exceeds_daily_limit?: boolean;
+            }[];
+            /** @description Sınırlara sığmak için maruziyet ölçeği önerisi (≤ 1); uygulanmaz. */
+            limit_suggestion?: {
+                exposure_scale?: number;
+                binding?: string | null;
+                by_limit?: {
+                    [key: string]: number;
+                };
+                note?: string;
+            };
         };
         /** @description Gözlemlenebilirlik — tick aşama süreleri heartbeat kaydından. */
         SystemMetrics: {
@@ -2669,9 +2692,19 @@ export interface components {
             learning_engines: {
                 [key: string]: string | null;
             };
-            /** @description Terfi ve geri alma geçmişi (en yeni önce) — weights, tf_targets, guards, flags. */
+            /** @description Terfi ve geri alma geçmişi (en yeni önce) — weights, tf_targets. */
             history?: {
                 [key: string]: Record<string, never>[];
+            };
+            /** @description Davranış ayarlarının sahibi, giriş ve gözden geçirme tarihi (st_config). */
+            flag_lifetimes?: {
+                [key: string]: {
+                    [key: string]: string;
+                };
+            };
+            /** @description Kaynak (fetcher) başına kullanım ve gösterim hakkı özeti (op_license). */
+            data_licenses?: {
+                [key: string]: Record<string, never>;
             };
         };
         /** @description Her yazma komutu (yetkisiz denemeler dahil) hash zincirli eklemeli kayıtta. */

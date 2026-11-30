@@ -2902,6 +2902,31 @@ components:
               worst_day_pct: { type: number }
         exceeds_daily_limit: { type: boolean }
         note: { type: string }
+        max_drawdown_limit_pct: { type: number }
+        scenarios:
+          type: array
+          description: Adlandırılmış senaryolar (2008, COVID, 2022, FTX, Ağustos 2024) açık kitaba gerçek getirilerle.
+          items:
+            type: object
+            properties:
+              name: { type: string }
+              label: { type: string }
+              from: { type: string }
+              to: { type: string }
+              covered: { type: array, items: { type: string } }
+              uncovered: { type: array, items: { type: string } }
+              loss_pct: { type: number }
+              worst_day_loss_pct: { type: number }
+              exceeds_drawdown_limit: { type: boolean }
+              exceeds_daily_limit: { type: boolean }
+        limit_suggestion:
+          type: object
+          description: Sınırlara sığmak için maruziyet ölçeği önerisi (≤ 1); uygulanmaz.
+          properties:
+            exposure_scale: { type: number }
+            binding: { type: string, nullable: true }
+            by_limit: { type: object, additionalProperties: { type: number } }
+            note: { type: string }
 
     SystemMetrics:
       type: object
@@ -2934,10 +2959,20 @@ components:
         learning_engines: { type: object, additionalProperties: { type: string, nullable: true } }
         history:
           type: object
-          description: Terfi ve geri alma geçmişi (en yeni önce) — weights, tf_targets, guards, flags.
+          description: Terfi ve geri alma geçmişi (en yeni önce) — weights, tf_targets.
           additionalProperties:
             type: array
             items: { type: object }
+        flag_lifetimes:
+          type: object
+          description: Davranış ayarlarının sahibi, giriş ve gözden geçirme tarihi (st_config).
+          additionalProperties:
+            type: object
+            additionalProperties: { type: string }
+        data_licenses:
+          type: object
+          description: Kaynak (fetcher) başına kullanım ve gösterim hakkı özeti (op_license).
+          additionalProperties: { type: object }
 
     ComplianceLog:
       type: object
