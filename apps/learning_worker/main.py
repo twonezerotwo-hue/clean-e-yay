@@ -691,6 +691,9 @@ def run_once() -> dict:
         champion_replay_status = str(cr.get("status", "UNKNOWN"))
         if champion_replay_status == "OK":
             log.info("champion_replay: verdict=%s n=%s", cr.get("verdict"), cr.get("samples"))
+        wf = _cr.run_walk_forward_if_due()   # yürüyen test (ln_walk), haftalık
+        if wf.get("status") == "OK":
+            log.info("walk_forward: scored=%s overfit_gap=%s", wf.get("scored"), wf.get("overfit_gap"))
     except Exception as exc:  # defensive — worker patlamamalı
         champion_replay_status = f"ERROR:{type(exc).__name__}"
         errors.append(_err("champion_replay", exc))

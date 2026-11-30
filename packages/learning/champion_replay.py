@@ -236,6 +236,93 @@ def run(days: int = 30) -> dict[str, Any] | None:
     return rep
 
 
+def _when(value: Any) -> datetime | None:
+    try:
+        dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
+
+
+def _wf_path() -> Path:
+    return _out_path().with_name("walk_forward.json")
+
+
+def _weights_of(version: str | None) -> dict[str, dict[str, float]] | None:
+    f = CONFIG_DIR / f"weights_v{version}.yaml"
+    if not version or not f.exists():
+        return None
+    regs = (yaml.safe_load(f.read_text(encoding="utf-8")) or {}).get("regimes") or {}
+    return {r: {m: float(w) for m, w in (ws or {}).items()} for r, ws in regs.items()}
+
+
+def walk_forward(proposals: list[dict], records: list[dict], bars_of, *, window_days: int = 14,
+                 max_proposals: int = 8) -> dict[str, Any]:
+    """Yürüyen test (ln_walk): her geçmiş öneri, üretildiği andan ÖNCEKİ pencerede
+    (eğitim, örneklem içi) ve SONRAKİ pencerede (sınama, örneklem dışı) kendi şampiyonuna
+    karşı aynı skorlamayla oynatılır. Örneklem içi kazanç dışarıda kayboluyorsa öneri
+    aşırı uyumludur. Günde en çok bir öneri (en yenisi) sayılır."""
+    by_day: dict[str, dict] = {}
+    for prop in proposals:
+        day = str(prop.get("generated_at") or "")[:10]
+        if _when(prop.get("generated_at")) and (prop.get("proposed_yaml") or {}).get("regimes") and day not in by_day:
+            by_day[day] = prop
+    rows = []
+    for day in sorted(by_day, reverse=True)[:max_proposals]:
+        prop = by_day[day]
+        champion = _weights_of(prop.get("from_version"))
+        if champion is None:
+            continue
+        cand = {r: {m: float(w) for m, w in ws.items()} for r, ws in prop["proposed_yaml"]["regimes"].items()}
+        t = _when(prop["generated_at"])
+        lo, hi = t - timedelta(days=window_days), t + timedelta(days=window_days)
+        before = [r for r in records if (w := _when(r.get("ts"))) and lo <= w < t]
+        after = [r for r in records if (w := _when(r.get("ts"))) and t <= w < hi]
+        res = {}
+        for name, recs in (("in_sample", before), ("out_of_sample", after)):
+            smp = samples(recs, cand, bars_of, champion)
+            a, b = _hit(smp, "candidate"), _hit(smp, "champion")
+            res[name] = {"samples": len(smp), "candidate": a, "champion": b,
+                         "gain": round(a[1] - b[1], 4) if a[1] is not None and b[1] is not None else None}
+        rows.append({"generated_at": prop["generated_at"], "from_version": prop.get("from_version"),
+                     "to_version": prop.get("to_version"), "status": prop.get("status"), **res})
+    gains = [(r["in_sample"]["gain"], r["out_of_sample"]["gain"]) for r in rows
+             if r["in_sample"]["gain"] is not None and r["out_of_sample"]["gain"] is not None
+             and r["out_of_sample"]["samples"] >= MIN_SAMPLES]
+    def mean(xs: list[float]) -> float | None:
+        return round(sum(xs) / len(xs), 4) if xs else None
+
+    is_g, oos_g = mean([g[0] for g in gains]), mean([g[1] for g in gains])
+    return {
+        "engine": _ENGINE, "generated_at": datetime.now(UTC).isoformat(), "window_days": window_days,
+        "proposals": rows, "scored": len(gains),
+        "mean_in_sample_gain": is_g, "mean_out_of_sample_gain": oos_g,
+        "overfit_gap": round(is_g - oos_g, 4) if is_g is not None and oos_g is not None else None,
+        "oos_improved_share": round(sum(g[1] > 0 for g in gains) / len(gains), 4) if gains else None,
+    }
+
+
+def run_walk_forward_if_due(*, now: datetime | None = None, interval_days: int = 7) -> dict[str, Any]:
+    from packages.learning import rebalance_store
+
+    now = now or datetime.now(UTC)
+    try:
+        prev = json.loads(_wf_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        prev = {}
+    prev_at = _when(prev.get("generated_at")) if isinstance(prev, dict) else None
+    if prev_at and (now - prev_at).total_seconds() < interval_days * 86400:
+        return {"status": "SKIP_FRESH"}
+    stamps = [w for p in rebalance_store.history(50) if (w := _when(p.get("generated_at")))]
+    if not stamps:
+        return {"status": "NO_CANDIDATE"}
+    proposals = list(rebalance_store.history(50))
+    span = (now - min(stamps)).days + 15
+    rep = walk_forward(proposals, _records(min(span, 90)), _bars_of())
+    write_text_atomic(_wf_path(), json.dumps(rep, ensure_ascii=False, indent=2))
+    return {"status": "OK", "scored": rep["scored"], "overfit_gap": rep["overfit_gap"]}
+
+
 def run_if_due(days: int = 30, *, now: datetime | None = None) -> dict[str, Any]:
     """Günde en çok bir kez; aynı aday için 24 saatten taze rapor varsa atlar."""
     from packages.learning import rebalance_store
@@ -245,10 +332,8 @@ def run_if_due(days: int = 30, *, now: datetime | None = None) -> dict[str, Any]
         return {"status": "NO_CANDIDATE"}
     prev = latest() or {}
     now = now or datetime.now(UTC)
-    try:
-        age = (now - datetime.fromisoformat(str(prev.get("generated_at")))).total_seconds()
-    except (TypeError, ValueError):
-        age = None
+    prev_at = _when(prev.get("generated_at")) if isinstance(prev, dict) else None
+    age = (now - prev_at).total_seconds() if prev_at else None
     if prev.get("candidate_version") == pending.get("to_version") and age is not None and age < 24 * 3600:
         return {"status": "SKIP_FRESH", "age_sec": int(age)}
     rep = run(days)
@@ -256,8 +341,12 @@ def run_if_due(days: int = 30, *, now: datetime | None = None) -> dict[str, Any]
 
 
 def viewmodel() -> dict[str, Any]:
-    rep = latest()
-    return rep if rep else {"status": "NO_DATA", "verdict": None}
+    rep = latest() or {"status": "NO_DATA", "verdict": None}
+    try:
+        rep["walk_forward"] = json.loads(_wf_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        rep["walk_forward"] = None
+    return rep
 
 
 def latest() -> dict[str, Any] | None:
@@ -267,4 +356,5 @@ def latest() -> dict[str, Any] | None:
         return None
 
 
-__all__ = ["compare", "infer_regime", "latest", "run", "run_if_due", "samples", "viewmodel"]
+__all__ = ["compare", "infer_regime", "latest", "run", "run_if_due", "run_walk_forward_if_due",
+           "samples", "viewmodel", "walk_forward"]
