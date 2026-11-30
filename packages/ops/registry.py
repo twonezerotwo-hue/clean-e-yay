@@ -49,6 +49,7 @@ def snapshot() -> dict[str, Any]:
     from packages.agent.llm import chat, client
     from packages.data.registry.loader import active_weights_version
     from packages.decision import record
+    from packages.ops import env_registry, licenses
 
     core = record.versions()
     engines: dict[str, str | None] = {}
@@ -70,6 +71,8 @@ def snapshot() -> dict[str, Any]:
         "prompts": {"chat": chat._PROMPT_VERSION},
         "learning_engines": engines,
         "history": history(),
+        "flag_lifetimes": env_registry.LIFETIMES,
+        "data_licenses": licenses.summary(),
     }
 
 

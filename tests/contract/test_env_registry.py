@@ -80,3 +80,17 @@ def test_monitoring_coverage_uses_registered_names():
     """İzleme defterindeki (monitoring_coverage) env adları kodda gerçekten okunuyor olmalı."""
     unknown = sorted(n for n in monitoring_coverage.COVERAGE if _NAME.match(n) and n not in REGISTRY)
     assert not unknown, f"monitoring_coverage'daki adlar kodda okunmuyor: {unknown}"
+
+
+def test_behavior_settings_have_live_lifetimes():
+    """st_config: her davranış ayarının sahibi ve gözden geçirme tarihi var; tarih geçmemiş."""
+    from datetime import date
+
+    from packages.ops.env_registry import LIFETIMES, names
+
+    assert set(LIFETIMES) == set(names("behavior"))
+    for name, row in LIFETIMES.items():
+        assert row["owner"] and row["why"], name
+        assert date.fromisoformat(row["since"]) <= date.fromisoformat(row["review_by"]), name
+        assert date.today() <= date.fromisoformat(row["review_by"]), (
+            f"{name}: gözden geçirme tarihi geçti — owner kalıcı yapsın, kaldırsın ya da tarihi uzatsın")
