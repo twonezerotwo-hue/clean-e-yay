@@ -334,6 +334,13 @@ def _install_signals() -> None:
             pass
 
 
+def _closed_event(cls) -> tuple[str, dict]:
+    """sv_stream: kapanan işlem için SSE olayı (UI ve sesli uyarı dinleyebilir)."""
+    return ("position.closed", {
+        "id": cls.id, "symbol": cls.symbol, "side": cls.side, "timeframe": cls.timeframe,
+        "pnl_usd": round(float(cls.pnl_usd), 2), "reason": cls.close_reason})
+
+
 async def run_once() -> None:
     # O1 — her cycle heartbeat: başta RUNNING, sonda OK/DEGRADED; istisnada FAILED.
     # Worker ASLA gerçek emir üretmez; heartbeat yalnızca gözlemler.
@@ -343,6 +350,7 @@ async def run_once() -> None:
     heartbeat.record(WORKER_NAME, status="RUNNING", run_id=run_id, started_at=started_at)
     decisions_generated = 0
     paper_actions = 0
+    stream_events: list[tuple[str, dict]] = []   # sv_stream: pozisyon açılış/kapanış olayları
     snapshots_written = 0
     # Her tick'te taze okunur — kullanıcı runtime'da custom trade asset
     # eklerse bir sonraki cycle'da otomatik dahil olur (process restart gerekmez).
@@ -375,6 +383,7 @@ async def run_once() -> None:
         closed = price_tick(ps, prices, open_gate=lambda st: manual_risk_block(st, snap))
         for cls in closed:
             log.info("close: %s %s pnl=%.2f reason=%s", cls.symbol, cls.side, cls.pnl_usd, cls.close_reason)
+            stream_events.append(_closed_event(cls))
 
         risk_in = risk_input_from_state(ps, snap.quality.score)
 
@@ -387,6 +396,7 @@ async def run_once() -> None:
                     "halt flatten: %s %s pnl=%.2f reason=%s",
                     cls.symbol, cls.side, cls.pnl_usd, cls.close_reason,
                 )
+                stream_events.append(_closed_event(cls))
             risk_in = risk_input_from_state(ps, snap.quality.score)
         if halts:
             log.warning("active halts: %s", [h.type for h in halts])
@@ -645,6 +655,9 @@ async def run_once() -> None:
                 opened_by_signal[signal_id] = pos.id
                 opened_cells.add((d.symbol, d.timeframe))
                 paper_actions += 1
+                stream_events.append(("position.opened", {
+                    "id": pos.id, "symbol": pos.symbol, "side": pos.side, "timeframe": pos.timeframe,
+                    "size_usd": round(float(pos.size_usd), 2), "decision_id": pos.decision_id}))
                 if news_match:
                     news_setup.mark_activated(ps, news_setup_id, now=now)
                     activated_news[(pos.symbol, pos.timeframe, pos.side)] = dict(news_match)
@@ -871,6 +884,8 @@ async def run_once() -> None:
                     "duration_ms": int((time.monotonic() - t0) * 1000),
                 },
             )
+            for kind, payload in stream_events:
+                _bus.publish(kind, payload)
         except Exception:
             log.debug("event bus publish failed", exc_info=True)
     except Exception as exc:  # tick loop'u öldürmez — FAILED heartbeat yaz, devam et

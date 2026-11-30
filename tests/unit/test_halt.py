@@ -207,14 +207,27 @@ def test_dd_halt_flattens_and_blocks(fresh_env) -> None:
     import asyncio
 
     from apps.tick_worker import main as tick_worker
+    from packages.events import bus
     from packages.ops import heartbeat
 
-    asyncio.run(tick_worker.run_once())
+    published: list[tuple[str, dict]] = []
+    real_publish = bus.publish
+    bus.publish = lambda kind, payload=None: published.append((kind, payload or {}))
+    try:
+        asyncio.run(tick_worker.run_once())
+    finally:
+        bus.publish = real_publish
     assert heartbeat.load("tick_worker")["status"] != "FAILED"
 
     after = ps.load()
     assert after.open_positions == []
     assert any(t.close_reason == "KILL_SWITCH_EXIT" for t in after.recent_trades)
+    # sv_stream: kapanış SSE olayı tick.complete'ten hemen sonra akar.
+    kinds = [k for k, _ in published]
+    assert "tick.complete" in kinds and "position.closed" in kinds
+    assert kinds.index("position.closed") > kinds.index("tick.complete")
+    closed = dict(published)["position.closed"]
+    assert closed["symbol"] == "BTCUSD" and closed["reason"] == "KILL_SWITCH_EXIT"
 
 
 def test_daily_halt_clears_on_utc_day_rollover(fresh_env) -> None:
