@@ -63,3 +63,24 @@ def test_run_if_due_skips_without_pending_or_when_fresh(tmp_path, monkeypatch):
     out.write_text(json.dumps({"candidate_version": "9.9", "generated_at": datetime.now(UTC).isoformat()}), encoding="utf-8")
     assert cr.run_if_due()["status"] == "SKIP_FRESH"
     assert cr.viewmodel()["candidate_version"] == "9.9"
+
+
+def test_walk_forward_scores_each_proposal_before_and_after(monkeypatch):
+    monkeypatch.setattr(cr, "_weight_tables", lambda: [CHAMP])
+    monkeypatch.setattr(cr, "MIN_SAMPLES", 10)
+    champion = {"NEUTRAL": {"touche": 0.3, "news": 0.7}}
+    monkeypatch.setattr(cr, "_weights_of", lambda v: champion if v == "1.0" else None)
+    t = (T0 + timedelta(days=20)).isoformat()
+    props = [
+        {"generated_at": t, "from_version": "1.0", "to_version": "1.1", "status": "REJECTED",
+         "proposed_yaml": {"regimes": CAND}},
+        {"generated_at": t, "from_version": "1.0", "to_version": "1.1b", "status": "REJECTED",
+         "proposed_yaml": {"regimes": CAND}},                          # aynı gün → sayılmaz
+        {"generated_at": t, "from_version": "yok", "proposed_yaml": {"regimes": CAND}},
+    ]
+    rep = cr.walk_forward(props, _records(), _bars(), window_days=10)
+    assert len(rep["proposals"]) == 1 and rep["scored"] == 1
+    row = rep["proposals"][0]
+    assert row["in_sample"]["samples"] == 60 and row["out_of_sample"]["samples"] == 60   # 10 gün × 6
+    assert row["in_sample"]["gain"] == 1.0 and row["out_of_sample"]["gain"] == 1.0
+    assert rep["overfit_gap"] == 0.0 and rep["oos_improved_share"] == 1.0
