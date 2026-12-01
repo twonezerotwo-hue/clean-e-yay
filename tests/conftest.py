@@ -15,6 +15,12 @@ def _isolated_event_log(tmp_path, monkeypatch):
     for name, file in (("ALT_DATA_PATH", "alt_data.json"), ("REFERENCE_DATA_PATH", "reference_data.json"),
                        ("FUNDAMENTALS_PATH", "fundamentals.json"), ("FUND_EVENTS_PATH", "fund_events.jsonl")):
         monkeypatch.setenv(name, str(tmp_path / file))
+    # Testler yeni kaynaklar için ağa çıkmaz (test modu açılmamış testlerde de); kendi
+    # testleri sahte yanıtla izni açar.
+    from packages.data.providers import alt, fundamentals, reference, sources_common
+
+    for mod in (sources_common, alt, reference, fundamentals):
+        monkeypatch.setattr(mod, "network_allowed", lambda: False)
     yield
     from packages.data import timeseries
 
