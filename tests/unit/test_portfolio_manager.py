@@ -75,3 +75,37 @@ def test_engine_theme_gate_holds_third_leg(tmp_path, monkeypatch):
     one = [_p("ETHUSD", "long"), _p("DODO", "short")]
     d = dec.decide_for_symbol("BTCUSD", snap, classify(snap), risk, open_positions=one, equity_usd=100_000)
     assert "theme_budget" not in d.blocked_by
+
+
+def test_open_risk_and_budget_factor():
+    pos = [SimpleNamespace(symbol="BTCUSD", side="long", size_usd=10_000.0, entry_price=100.0, sl=97.0),
+           SimpleNamespace(symbol="XAUUSD", side="short", size_usd=2_000.0, entry_price=50.0, sl=None)]
+    assert portfolio.open_risk_usd(pos) == pytest.approx(300.0 + 2_000.0 * 0.05)
+    one = [pos[0]]
+    assert portfolio.risk_budget_factor(one, 100_000, 100.0) == 1.0          # 300 + 100 ≤ 600
+    assert portfolio.risk_budget_factor(one, 100_000, 600.0) == pytest.approx(0.5)   # yer 300 / 600
+    assert portfolio.risk_budget_factor(pos, 100_000, 400.0) == pytest.approx(0.5)  # 400 açık, yer 200
+    assert portfolio.risk_budget_factor([], 0, 50.0) == 1.0
+
+
+def test_engine_risk_budget_shrinks_or_blocks(tmp_path, monkeypatch):
+    monkeypatch.setenv("PAPER_STATE_PATH", str(tmp_path / "paper.json"))
+    from packages.consensus.engine import ConsensusResult, ModuleScore
+    from packages.data.ingestion.pipeline import build_snapshot
+    from packages.decision import engine as dec
+    from packages.regime.classifier import classify
+    from packages.risk.engine import RiskDecision
+
+    snap = build_snapshot(["BTCUSD"])
+    fake = ConsensusResult(symbol="BTCUSD", score=85.0, direction="bullish", confluence_aligned=True,
+                           dominant_module="touche",
+                           modules=[ModuleScore(name="touche", score=85.0, weight=1.0, contribution=85.0)])
+    monkeypatch.setattr(dec, "build_consensus", lambda *a, **kw: fake)
+    monkeypatch.setattr(dec, "_concentration_cfg", lambda: {"enabled": False})
+    monkeypatch.setattr(dec.correlation_veto, "assess", lambda *a, **k: {})
+    risk = RiskDecision(action="HOLD", reason="ok", evidence=[])
+    free = dec.decide_for_symbol("BTCUSD", snap, classify(snap), risk, open_positions=[], equity_usd=100_000)
+    full = [SimpleNamespace(symbol="XLV", side="short", size_usd=30_000.0, entry_price=100.0, sl=102.0, id="x")]
+    d = dec.decide_for_symbol("BTCUSD", snap, classify(snap), risk, open_positions=full, equity_usd=100_000)
+    assert "portfolio_risk_budget" in d.blocked_by and d.size_multiplier == 0.0
+    assert "portfolio_risk_budget" not in free.blocked_by

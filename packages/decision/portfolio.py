@@ -19,6 +19,7 @@ import yaml
 from packages.data.registry.loader import CONFIG_DIR
 
 CONFIG_FILE = CONFIG_DIR / "portfolio_v1.0.yaml"
+STOPLESS_RISK = 0.05
 
 
 @lru_cache(maxsize=1)
@@ -57,6 +58,31 @@ def theme_full(symbol: str, side: str, open_positions: Iterable[Any]) -> tuple[b
     theme = theme_of(symbol)
     n = sum(1 for p in open_positions if _side(p) == side and theme_of(str(getattr(p, "symbol", ""))) == theme)
     return n >= cap, n, cap
+
+
+def open_risk_usd(open_positions: Iterable[Any]) -> float:
+    """Açık pozisyonların stopa kadar toplam riski (USD); stopsuz pozisyon en geniş stop
+    tavanıyla (%5, timeframe_stops tavanı) sayılır."""
+    total = 0.0
+    for p in open_positions:
+        size = float(getattr(p, "size_usd", 0.0) or 0.0)
+        entry, sl = getattr(p, "entry_price", None), getattr(p, "sl", None)
+        if entry and sl:
+            total += size * abs(float(entry) - float(sl)) / float(entry)
+        else:
+            total += size * STOPLESS_RISK
+    return total
+
+
+def risk_budget_factor(open_positions: Iterable[Any], equity_usd: float, candidate_risk_usd: float) -> float:
+    """Adayın boyut çarpanına uygulanacak tavan (0–1): bütçede yer kadar. Yalnız küçültür."""
+    pct = float(config().get("max_open_risk_pct") or 0.0)
+    if pct <= 0 or equity_usd <= 0 or candidate_risk_usd <= 0:
+        return 1.0
+    room = pct * equity_usd - open_risk_usd(open_positions)
+    if room <= 0:
+        return 0.0
+    return min(1.0, room / candidate_risk_usd)
 
 
 def open_order(decisions: list[Any]) -> list[Any]:
@@ -119,4 +145,4 @@ def extra_cost_pct(symbol: str, side: str, timeframe: str, snap: Any, size_usd: 
     return out
 
 
-__all__ = ["config", "extra_cost_pct", "open_order", "theme_full", "theme_of"]
+__all__ = ["config", "extra_cost_pct", "open_order", "open_risk_usd", "risk_budget_factor", "theme_full", "theme_of"]

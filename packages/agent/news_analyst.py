@@ -28,9 +28,21 @@ MAX_TEXT_CHARS = 3500
 SYSTEM = (
     "Sen bir piyasa haber analistisin. Yalnız verilen makale metnine dayan. Sadece JSON döndür: "
     '{"labels": [{"symbol": "<listeden>", "direction": "bullish|bearish|neutral", '
-    '"strength": 0.0-1.0, "quote": "<metinden kelimesi kelimesine 1 cümle>"}]}. '
+    '"strength": 0.0-1.0, "duration_h": <etkinin sürmesi beklenen saat, 1-720>, '
+    '"quote": "<metinden kelimesi kelimesine 1 cümle>"}]}. '
     "Makale listedeki varlıkları etkilemiyorsa boş liste döndür. Karar ya da işlem önerme."
 )
+# Bilgi grafiği doğrulaması (kh_newstag): etiketin sembolü metinde ya doğrudan (takma ad)
+# ya da grafikte o sembole bağlı bir varlık (ülke, boğaz, boru hattı…) üzerinden geçmeli.
+SYMBOL_ALIASES = {
+    "BTCUSD": ["bitcoin", "btc", "crypto", "cryptocurrency"], "ETHUSD": ["ethereum", "ether", "eth", "crypto"],
+    "XAUUSD": ["gold", "bullion", "altın"], "XAGUSD": ["silver", "gümüş"], "BRENT": ["brent", "oil", "crude", "petrol"],
+    "WTI": ["wti", "oil", "crude", "petrol"], "COPPER": ["copper", "bakır"], "XLE": ["energy", "exxon", "chevron"],
+    "XLK": ["tech", "technology", "semiconductor", "chip", "software"], "XLV": ["health", "pharma", "biotech", "drug"],
+    "XLP": ["consumer staples", "staples", "grocer"], "NVDA": ["nvidia"], "TEM": ["tempus"], "CLNN": ["clene"],
+    "SPCX": ["spacex"], "DODO": ["dodo"], "SKYAI": ["skyai"],
+}
+MAX_DURATION_H = 720
 
 
 def path() -> Path:
@@ -39,6 +51,25 @@ def path() -> Path:
 
 def _norm(text: str) -> str:
     return re.sub(r"\s+", " ", str(text or "")).strip().casefold()
+
+
+def graph_support(symbol: str, text: str) -> str | None:
+    """Etiketin dayanağı: ``direct:<takma ad>`` / ``graph:<varlık>``; yoksa None."""
+    t = str(text or "").casefold()
+    for alias in SYMBOL_ALIASES.get(symbol, [symbol.lower()]):
+        if re.search(rf"(?<!\w){re.escape(alias)}", t):
+            return f"direct:{alias}"
+    try:
+        from packages.world_graph.engine import load_graph
+
+        entities = load_graph().entities
+    except Exception:
+        entities = ()
+    for e in entities:
+        if symbol in ((e.attributes or {}).get("asset_symbols") or []) and any(
+                re.search(rf"(?<!\w){re.escape(a)}(?!\w)", t) for a in e.aliases):
+            return f"graph:{e.entity_id}"
+    return None
 
 
 def quote_words(quote: str) -> int:
@@ -59,6 +90,8 @@ def validate(raw: Any, text: str, universe: set[str]) -> tuple[list[dict], int]:
             direction = str(item["direction"]).lower().strip()
             strength = max(0.0, min(1.0, float(item.get("strength", 0.5))))
             quote = str(item.get("quote") or "").strip()
+            raw_dur = item.get("duration_h")
+            duration = int(float(raw_dur)) if raw_dur is not None else None
         except (KeyError, TypeError, ValueError):
             dropped += 1
             continue
@@ -66,7 +99,14 @@ def validate(raw: Any, text: str, universe: set[str]) -> tuple[list[dict], int]:
                 or quote_words(quote) < MIN_QUOTE_WORDS or _norm(quote) not in body:
             dropped += 1
             continue
-        ok.append({"symbol": sym, "direction": direction, "strength": round(strength, 2), "quote": quote[:300]})
+        support = graph_support(sym, text)
+        if support is None:                      # metin bu varlığa ne doğrudan ne grafikle bağlı
+            dropped += 1
+            continue
+        if duration is not None and not 1 <= duration <= MAX_DURATION_H:
+            duration = None
+        ok.append({"symbol": sym, "direction": direction, "strength": round(strength, 2), "quote": quote[:300],
+                   "duration_h": duration, "support": support})
     return ok, dropped
 
 
@@ -162,4 +202,4 @@ def report(last: int = 50) -> dict[str, Any]:
             "recent": [{"title": r.get("title"), "labels": r.get("labels")} for r in rows[-5:]]}
 
 
-__all__ = ["quote_words", "report", "run", "validate"]
+__all__ = ["graph_support", "quote_words", "report", "run", "validate"]
