@@ -14,7 +14,8 @@
   "packageManager": "pnpm@9.0.0",
   "pnpm": {
     "overrides": {
-      "postcss": "^8.5.32"
+      "postcss": "^8.5.32",
+      "cross-spawn": "^7.1.0"
     }
   }
 }
