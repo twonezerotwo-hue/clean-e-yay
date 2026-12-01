@@ -89,6 +89,12 @@ def _reactions() -> Any:
     return reaction_study.report()
 
 
+def _live_replay() -> Any:
+    from packages.learning import live_replay
+
+    return live_replay.latest()
+
+
 def _regime() -> Any:
     from packages.decision import read_model
     from packages.regime import report as regime_report
@@ -100,6 +106,7 @@ SECTIONS: dict[str, Callable[[], Any]] = {
     "performance": _performance,
     "subsignal_scorecard": _subsignal,
     "champion_replay": _replay,
+    "live_replay": _live_replay,
     "stress": _stress,
     "gate_counterfactual": _gates,
     "owner_feedback": _feedback,

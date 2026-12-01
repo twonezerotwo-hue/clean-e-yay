@@ -710,6 +710,20 @@ def run_once() -> dict:
         champion_replay_status = f"ERROR:{type(exc).__name__}"
         errors.append(_err("champion_replay", exc))
 
+    # Olay güdümlü canlı replay (rs_backtest): kayıtlı girdiler canlı karar koduna aynen
+    # verilir, kayıtlı kararla uyum ölçülür (salt ölçüm, 6 saatte bir).
+    live_replay_status = "ERROR"
+    laps.append(("live_replay", time.monotonic()))
+    try:
+        from packages.learning import live_replay as _lr
+        lr = _lr.run_if_due()
+        live_replay_status = str(lr.get("status", "UNKNOWN"))
+        if live_replay_status == "OK":
+            log.info("live_replay: parity=%s cells=%s", lr.get("candidate_parity"), lr.get("cells"))
+    except Exception as exc:  # defensive — worker patlamamalı
+        live_replay_status = f"ERROR:{type(exc).__name__}"
+        errors.append(_err("live_replay", exc))
+
     # Konsey karnesi (SALT-ANALİZ, flag YOK). Katmanlar-arası kombinasyon
     # analizi: modül yayılımları + ikili çiftler + rejim/güven kırılımları +
     # veriden-türetilen sanki-filtreler. Owner 2026-07-12 elle analizinin
@@ -863,6 +877,7 @@ def run_once() -> dict:
         "council_status": council_status,  # Konsey karnesi (katmanlar-arası kombinasyon; SALT-ANALİZ)
         "gate_counterfactual_status": gate_counterfactual_status,  # kapı karşı-olgu defteri (salt ölçüm)
         "champion_replay_status": champion_replay_status,  # aday ağırlık kayıttan replay (salt ölçüm)
+        "live_replay_status": live_replay_status,  # kayıtlı girdilerle canlı karar kodu (salt ölçüm)
         "subsignal_scorecard_status": subsignal_scorecard_status,  # D5 sinyal karnesi (DISABLED=flag OFF)
         "tf_scoring_v2_shadow_status": tf_scoring_v2_shadow_status,  # v4 teknik yönü (gölge)
         "tf_scoring_race_status": tf_scoring_race_status,  # teknik oy yarışı
