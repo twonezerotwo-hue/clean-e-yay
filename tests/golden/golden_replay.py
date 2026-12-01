@@ -182,6 +182,13 @@ def run() -> dict:
         try:
             symbols = asset_registry.trade_symbols()
             snap = build_snapshot()
+            # dp_features (1 Aralık 2026): tick gibi, karar özellikleri depodan geri
+            # okunmuş görüntüyle verilir (geçici depoda; fikstür canlı depoya girmez).
+            from packages.data import features as feature_store
+
+            snap, fstat = feature_store.decision_snapshot(snap, allow_fixture=True)
+            if not fstat.get("cells") or fstat.get("read") != fstat.get("cells") or fstat.get("changed"):
+                raise RuntimeError(f"özellik deposu yolu koşmadı: {fstat}")
             out: dict = {
                 "frozen_now": FROZEN_NOW.isoformat(),
                 "symbols": symbols,

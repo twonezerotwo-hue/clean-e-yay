@@ -4,14 +4,16 @@ Bar arşivi ve kararın kullandığı özellikler burada; nokta-zaman sorgulanı
 - ``bars``: (sembol, TF, bar zamanı) başına tek satır; ilk görüldüğü an
   (``first_seen``) tutulur, geçmiş yeniden yazılmaz. ``as_of`` verilirse yalnız o an
   bilinen barlar döner (içe alınan eski arşiv barı bar kapanışında bilinmiş sayılır).
-- ``features``: tick'in o bar için kullandığı teknik, oynaklık ve türev değerleri;
-  (sembol, TF, bar zamanı, sürüm) başına bir kez yazılır, hesaplandığı an saklanır.
+- ``features``: tick'in karar için kullandığı teknik, oynaklık ve türev değerleri.
+  (sembol, TF, bar zamanı, sürüm) başına REVİZYONLU: değer değişince yeni satır,
+  hesaplandığı anla (``computed_at``); aynı değer tekrar yazılmaz. Karar en son
+  revizyonu okur (dp_features, 1 Aralık 2026); ``as_of`` o an bilineni verir.
 - Eski JSONL arşivi (``<SEMBOL>_<TF>.jsonl``) ilk okumada içe alınır; dosya
   değişirse yeniden alınır (testler ve golden replay arşivi böyle tohumlar).
 
 Konum ``BAR_HISTORY_DIR`` (varsayılan data/runtime/bar_history) altında
-``timeseries.sqlite``. Okuma dosya yoksa oluşturmaz. Karar yoluna dokunmaz: canlı
-barlar sağlayıcı önbelleğinden gelir; bu depo öğrenme, araştırma ve ekran içindir.
+``timeseries.sqlite``. Okuma dosya yoksa oluşturmaz. Canlı barlar sağlayıcı
+önbelleğinden gelir; kararın özellikleri ise bu depodan geri okunur.
 """
 from __future__ import annotations
 
@@ -39,7 +41,7 @@ CREATE TABLE IF NOT EXISTS imports (file TEXT PRIMARY KEY, size INTEGER, mtime R
 CREATE TABLE IF NOT EXISTS features (
   symbol TEXT NOT NULL, tf TEXT NOT NULL, bar_ts INTEGER NOT NULL, version TEXT NOT NULL,
   computed_at INTEGER NOT NULL, data TEXT NOT NULL,
-  PRIMARY KEY (symbol, tf, bar_ts, version)
+  PRIMARY KEY (symbol, tf, bar_ts, version, computed_at)
 ) WITHOUT ROWID;
 """
 
@@ -74,8 +76,39 @@ def _conn(create: bool = True) -> sqlite3.Connection | None:
         p.parent.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(p, timeout=30, check_same_thread=False)
         conn.executescript(_SCHEMA)
+        _migrate_features(conn)
         _CONNS[key] = conn
     return conn
+
+
+_FEATURES_DDL = """CREATE TABLE {name} (
+  symbol TEXT NOT NULL, tf TEXT NOT NULL, bar_ts INTEGER NOT NULL, version TEXT NOT NULL,
+  computed_at INTEGER NOT NULL, data TEXT NOT NULL,
+  PRIMARY KEY (symbol, tf, bar_ts, version, computed_at)
+) WITHOUT ROWID"""
+
+
+def _features_has_revisions(conn: sqlite3.Connection) -> bool:
+    return any(r[1] == "computed_at" and r[5] > 0 for r in conn.execute("PRAGMA table_info(features)"))
+
+
+def _migrate_features(conn: sqlite3.Connection) -> None:
+    """Eski ``features`` (bar başına tek satır) → revizyonlu tablo; satırlar korunur.
+    Süreçler yarışırsa yazma kilidini alan taşır, öteki yeniden bakıp çıkar."""
+    if _features_has_revisions(conn):
+        return
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        if not _features_has_revisions(conn):
+            conn.execute("DROP TABLE IF EXISTS features_rev")
+            conn.execute(_FEATURES_DDL.format(name="features_rev"))
+            conn.execute("INSERT INTO features_rev SELECT symbol, tf, bar_ts, version, computed_at, data FROM features")
+            conn.execute("DROP TABLE features")
+            conn.execute("ALTER TABLE features_rev RENAME TO features")
+        conn.commit()
+    except sqlite3.Error:
+        conn.rollback()
+        raise
 
 
 def close_all() -> None:
@@ -210,22 +243,70 @@ def get_bars(symbol: str, timeframe: str, start: datetime | None = None, end: da
     return out
 
 
-def put_features(symbol: str, timeframe: str, bar_ts: datetime, version: str, data: dict[str, Any],
-                 computed_at: datetime | None = None) -> bool:
-    """Bir bar için özellikleri bir kez yaz (aynı sürümle tekrar yazılmaz). Yazıldıysa True."""
+_LATEST_SQL = ("SELECT data FROM features WHERE symbol = ? AND tf = ? AND bar_ts = ? AND version = ? "
+               "ORDER BY computed_at DESC LIMIT 1")
+
+
+def put_feature_rows(rows: list[tuple[str, str, datetime, str, dict[str, Any]]],
+                     computed_at: datetime | None = None) -> int:
+    """(sembol, TF, bar zamanı, sürüm, özellikler) satırlarını tek işlemde yaz; yalnız
+    son revizyondan farklı olanlar yeni revizyon olur. Yazılan satır sayısı."""
+    if not rows:
+        return 0
     with _LOCK:
         conn = _conn()
         at = _epoch(computed_at) if computed_at else _now()
+        n = 0
         with conn:
-            cur = conn.execute("INSERT OR IGNORE INTO features VALUES (?,?,?,?,?,?)",
-                               (symbol, timeframe, _epoch(bar_ts), version, at,
-                                json.dumps(data, ensure_ascii=False, default=str)))
-        return cur.rowcount == 1
+            for symbol, timeframe, bar_ts, version, data in rows:
+                blob = json.dumps(data, ensure_ascii=False, default=str)
+                prev = conn.execute(_LATEST_SQL, (symbol, timeframe, _epoch(bar_ts), version)).fetchone()
+                if prev is not None and prev[0] == blob:
+                    continue
+                # Aynı saniyede ikinci revizyon öncekinin yerine geçer (son değer kazanır).
+                conn.execute("INSERT OR REPLACE INTO features VALUES (?,?,?,?,?,?)",
+                             (symbol, timeframe, _epoch(bar_ts), version, at, blob))
+                n += 1
+        return n
+
+
+def put_features(symbol: str, timeframe: str, bar_ts: datetime, version: str, data: dict[str, Any],
+                 computed_at: datetime | None = None) -> bool:
+    """Bir bar için özellik revizyonu yaz (son revizyonla aynıysa yazılmaz). Yazıldıysa True."""
+    return put_feature_rows([(symbol, timeframe, bar_ts, version, data)], computed_at) == 1
+
+
+def latest_feature_rows(keys: list[tuple[str, str, datetime, str]]) -> dict[tuple, dict[str, Any]]:
+    """(sembol, TF, bar zamanı, sürüm) → en son revizyonun özellikleri; olmayan anahtar dönmez."""
+    with _LOCK:
+        conn = _conn(create=False)
+        if conn is None:
+            return {}
+        out: dict[tuple, dict[str, Any]] = {}
+        for key in keys:
+            symbol, timeframe, bar_ts, version = key
+            row = conn.execute(_LATEST_SQL, (symbol, timeframe, _epoch(bar_ts), version)).fetchone()
+            if row is not None:
+                out[key] = json.loads(row[0])
+        return out
+
+
+def prune_features(timeframe: str, older_than: datetime) -> int:
+    """Bir seride ``older_than``'dan önce hesaplanmış revizyonları sil (türev serisinin saklama süresi)."""
+    with _LOCK:
+        conn = _conn(create=False)
+        if conn is None:
+            return 0
+        with conn:
+            cur = conn.execute("DELETE FROM features WHERE tf = ? AND computed_at < ?",
+                               (timeframe, _epoch(older_than)))
+        return cur.rowcount
 
 
 def get_features(symbol: str, timeframe: str, as_of: datetime | None = None, version: str | None = None,
                  limit: int = 200) -> list[dict[str, Any]]:
-    """Özellik geçmişi (yeniden eskiye); ``as_of`` o an hesaplanmış olanlarla sınırlar."""
+    """Özellik revizyonları (yeniden eskiye; aynı barda son revizyon önce); ``as_of`` o an
+    hesaplanmış olanlarla sınırlar."""
     with _LOCK:
         conn = _conn(create=False)
         if conn is None:
@@ -256,4 +337,5 @@ def stats() -> dict[str, Any]:
 
 
 __all__ = ["TF_SECONDS", "close_all", "db_path", "get_bars", "get_features", "jsonl_path", "last_ts",
-           "put_bars", "put_features", "signature", "stats"]
+           "latest_feature_rows", "prune_features", "put_bars", "put_feature_rows", "put_features", "signature",
+           "stats"]
