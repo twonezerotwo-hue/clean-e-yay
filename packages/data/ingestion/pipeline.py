@@ -263,7 +263,10 @@ def build_snapshot(symbols: list[str] | None = None) -> MarketSnapshot:
             _timed, "derivatives", deriv_provider.get_derivatives,
             [s for s in syms if s in deriv_provider.CRYPTO_SYMBOLS],
         )
-        prices = _f_prices.result()
+        # dp_norm: bütün kaynakların fiyatı tek adımda normalleşir (sembol, UTC, sonlu fiyat, birim).
+        from packages.data import normalize
+
+        prices = normalize.quotes(_f_prices.result())
         headlines = _f_news.result()
         catalysts = _f_cal.result()
         macro_releases = _f_macro.result()

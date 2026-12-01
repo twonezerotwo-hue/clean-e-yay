@@ -23,9 +23,10 @@ def get_system_health() -> dict:
 def get_system_metrics() -> dict:
     """Tick aşama süreleri (son 60 tur: son, p50, p95, en yüksek) ve canlı veri
     akışlarının durumu (src_crypto) — salt okuma."""
-    from packages.data.providers.ohlcv import kraken_ws
+    from packages.data.providers.ohlcv import binance_ws, kraken_ws
 
-    return {**metrics.tick_metrics(), "streams": {"kraken_ws": kraken_ws.status()}}
+    return {**metrics.tick_metrics(),
+            "streams": {"kraken_ws": kraken_ws.status(), "binance_ws": binance_ws.status()}}
 
 
 @router.get("/system/observability")

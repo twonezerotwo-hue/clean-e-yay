@@ -774,6 +774,10 @@ def build_world_brief(
         fallback["llm"]["tokens_used"] = used
         cache.put(cache_key, fallback)
         return fallback
+    from packages.learning import agent_eval
+
+    agent_eval.observe("world_brief", completion.text, user, model=completion.model, source=completion.source,
+                       tokens=used)
     result = dict(fallback)
     for key in ("title", "summary", "why_it_matters"):
         if parsed.get(key):

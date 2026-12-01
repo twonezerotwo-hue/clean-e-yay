@@ -91,3 +91,21 @@ def test_fixture_mode_never_writes(monkeypatch, tmp_path):
     assert reference.collect(force=True) == {}
     assert fundamentals.collect(force=True) == {}
     assert not alt.path().exists() and not fundamentals.path().exists()
+
+
+def test_guidance_direction_from_press_release_text():
+    raised = ("Data & Apps revenue increased 33%. Financial Outlook and Guidance Tempus is increasing its full "
+              "year 2026 revenue guidance to $1.60 to $1.605 billion, which represents ~25% annual growth.")
+    assert fundamentals.classify_guidance(raised)["direction"] == "raised"
+    issued = ("Outlook NVIDIA's outlook for the fourth quarter is as follows: Revenue is expected to be $130.0 "
+              "billion, plus or minus 3%. GAAP gross margins are expected to be between 71.0% and 72.0%.")
+    assert fundamentals.classify_guidance(issued)["direction"] == "issued"
+    lowered = "The company is lowering its full year revenue guidance to $2.0 billion due to weaker demand."
+    assert fundamentals.classify_guidance(lowered)["direction"] == "lowered"
+    history_only = "Revenue increased 40% year over year. Net income grew to $3 million."
+    assert fundamentals.classify_guidance(history_only) is None            # geçmiş dönem, beklenti yok
+    legal = "These forward-looking statements about expected revenue could differ materially."
+    assert fundamentals.classify_guidance(legal) is None
+    row = {"guidance": {"filed": "2026-11-02", "direction": "raised", "accession": "A9"}}
+    sig = fundamentals.signal(row, date(2026, 11, 20))
+    assert sig["direction"] == "bullish" and sig["parts"][0]["source"] == "guidance"

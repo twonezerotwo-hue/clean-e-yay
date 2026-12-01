@@ -44,6 +44,7 @@ def status() -> dict[str, Any]:
     out = dict(_STATUS)
     out["connections"] = dict(_STATUS["connections"])
     out["connected"] = bool(out["connections"]) and all(out["connections"].values())
+    out["flow"] = flow()
     return out
 
 
@@ -72,17 +73,20 @@ def to_bar(symbol: str, timeframe: str, candle: dict[str, Any]) -> OHLCVBar | No
                     volume=volume, source="kraken_spot", verified=True)
 
 
-def _trusted(cached: cache.CachedBars | None) -> bool:
-    return bool(cached and cached.bars and all(b.source == "kraken_spot" and b.verified for b in cached.bars))
+STEP_MIN = {"15m": 15, "1h": 60, "4h": 240, "1d": 1440, "1w": 10080}
 
 
-def apply_closed(symbol: str, timeframe: str, bar: OHLCVBar) -> str:
+def _trusted(cached: cache.CachedBars | None, source: str = "kraken_spot") -> bool:
+    return bool(cached and cached.bars and all(b.source == source and b.verified for b in cached.bars))
+
+
+def apply_closed(symbol: str, timeframe: str, bar: OHLCVBar, source: str = "kraken_spot") -> str:
     """Kapanan mumu önbelleğe ekle. Önbellek yoksa/başka kaynaktansa ya da arada eksik
     mum varsa dokunmaz (boşluğu REST doldurur)."""
     cached = cache.load(symbol, timeframe)
-    if not _trusted(cached):
+    if not _trusted(cached, source):
         return "no_cache"
-    step = timedelta(minutes=kraken.INTERVALS[timeframe])
+    step = timedelta(minutes=STEP_MIN[timeframe])
     last = cached.bars[-1].ts
     if bar.ts == last:
         bars = [*cached.bars[:-1], bar]
@@ -96,13 +100,13 @@ def apply_closed(symbol: str, timeframe: str, bar: OHLCVBar) -> str:
     return "merged"
 
 
-def touch(symbol: str, timeframe: str, current_begin: datetime) -> str:
+def touch(symbol: str, timeframe: str, current_begin: datetime, source: str = "kraken_spot") -> str:
     """Bağlantı canlı ve önbellek son kapanmış muma (şu anki mumdan bir önceki) kadar
     eksiksizse önbelleği taze işaretle (yeniden yaz)."""
     cached = cache.load(symbol, timeframe)
-    if not _trusted(cached):
+    if not _trusted(cached, source):
         return "no_cache"
-    step = timedelta(minutes=kraken.INTERVALS[timeframe])
+    step = timedelta(minutes=STEP_MIN[timeframe])
     if cached.bars[-1].ts != current_begin - step:
         return "incomplete"
     cache.save(symbol, timeframe, cached.bars)
@@ -157,11 +161,101 @@ def apply(actions: list[tuple]) -> None:
             _log.debug("kraken ws apply failed", exc_info=True)
 
 
+# ── işlem akışı (src_crypto): BTC/ETH son fiyat ve 5 dakikalık alış/satış payı ──
+FLOW_WINDOW_SEC = 300.0
+_TRADES: dict[str, list[tuple[float, str, float]]] = {}
+_LAST_TRADE: dict[str, dict[str, Any]] = {}
+
+
+def handle_trades(msg: dict[str, Any], now: float) -> int:
+    """Kraken 'trade' kanalı: son fiyat ve pencere içi alış/satış hacmi (kanıt, karara girmez)."""
+    if msg.get("channel") != "trade" or msg.get("type") not in {"snapshot", "update"}:
+        return 0
+    n = 0
+    for row in msg.get("data") or []:
+        symbol = _BY_PAIR.get(str(row.get("symbol")))
+        try:
+            price, qty = float(row["price"]), float(row["qty"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if symbol is None or price <= 0 or qty <= 0:
+            continue
+        side = "buy" if row.get("side") == "buy" else "sell"
+        _TRADES.setdefault(symbol, []).append((now, side, price * qty))
+        _LAST_TRADE[symbol] = {"price": price, "ts": row.get("timestamp"), "side": side}
+        n += 1
+    for symbol, rows in _TRADES.items():
+        _TRADES[symbol] = [r for r in rows if now - r[0] <= FLOW_WINDOW_SEC]
+    return n
+
+
+def flow(now: float | None = None) -> dict[str, Any]:
+    now = now if now is not None else time.time()
+    out = {}
+    for symbol, last in _LAST_TRADE.items():
+        rows = [r for r in _TRADES.get(symbol, []) if now - r[0] <= FLOW_WINDOW_SEC]
+        buy = sum(v for _, s, v in rows if s == "buy")
+        total = sum(v for _, _, v in rows)
+        out[symbol] = {**last, "trades_5m": len(rows), "notional_5m": round(total, 2),
+                       "buy_share_5m": round(buy / total, 3) if total else None}
+    return out
+
+
+async def _run_trades(stop: asyncio.Event) -> None:
+    from websockets.asyncio.client import connect
+
+    backoff = 1.0
+    while not stop.is_set():
+        pairs = [WS_SYMBOLS[s] for s in WS_SYMBOLS if kraken.enabled_for(s)]
+        if not pairs:
+            await _rest(stop, 300.0)
+            continue
+        try:
+            async with connect(URL, open_timeout=15, ping_interval=20, ping_timeout=20) as ws:
+                await ws.send(json.dumps({"method": "subscribe", "params": {"channel": "trade", "symbol": pairs}}))
+                _STATUS["connections"]["trades"] = True
+                backoff = 1.0
+                while not stop.is_set():
+                    raw = await recv_or_stop(ws, stop, IDLE_TIMEOUT_SEC)
+                    if raw is None:
+                        break
+                    try:
+                        msg = json.loads(raw)
+                    except ValueError:
+                        continue
+                    if isinstance(msg, dict):
+                        _STATUS["trades"] = _STATUS.get("trades", 0) + handle_trades(msg, time.time())
+        except Exception as exc:
+            _STATUS["last_error"] = f"trades {type(exc).__name__}: {exc}"[:200]
+            _STATUS["reconnects"] += 1
+        _STATUS["connections"]["trades"] = False
+        await _rest(stop, backoff)
+        backoff = min(backoff * 2, 120.0)
+
+
 def _subscription(interval: int) -> str | None:
     pairs = [WS_SYMBOLS[s] for s in WS_SYMBOLS if kraken.enabled_for(s)]
     if not pairs:
         return None
     return json.dumps({"method": "subscribe", "params": {"channel": "ohlc", "symbol": pairs, "interval": interval}})
+
+
+async def recv_or_stop(ws: Any, stop: asyncio.Event, timeout: float) -> Any:
+    """Bir mesaj ya da durdurma sinyali: durdurulursa None; ``timeout`` içinde mesaj yoksa
+    TimeoutError (bağlantı yeniden kurulur)."""
+    recv = asyncio.ensure_future(ws.recv())
+    halt = asyncio.ensure_future(stop.wait())
+    try:
+        done, _ = await asyncio.wait({recv, halt}, timeout=timeout, return_when=asyncio.FIRST_COMPLETED)
+    finally:
+        for f in (recv, halt):
+            if not f.done():
+                f.cancel()
+    if recv in done:
+        return recv.result()
+    if halt in done:
+        return None
+    raise TimeoutError("mesaj gelmedi")
 
 
 async def _rest(stop: asyncio.Event, seconds: float) -> None:
@@ -172,8 +266,8 @@ async def _rest(stop: asyncio.Event, seconds: float) -> None:
 
 
 async def run(stop: asyncio.Event) -> None:
-    """Supervisor görevi: her aralık için bir bağlantı."""
-    await asyncio.gather(*(_run_interval(stop, i) for i in TF_BY_INTERVAL))
+    """Supervisor görevi: her aralık için bir bağlantı, bir de işlem akışı."""
+    await asyncio.gather(*(_run_interval(stop, i) for i in TF_BY_INTERVAL), _run_trades(stop))
 
 
 async def _run_interval(stop: asyncio.Event, interval: int) -> None:
@@ -193,7 +287,9 @@ async def _run_interval(stop: asyncio.Event, interval: int) -> None:
                 _STATUS["connections"][tf] = True
                 backoff = 1.0
                 while not stop.is_set():
-                    raw = await asyncio.wait_for(ws.recv(), timeout=IDLE_TIMEOUT_SEC)
+                    raw = await recv_or_stop(ws, stop, IDLE_TIMEOUT_SEC)
+                    if raw is None:
+                        break
                     _STATUS["messages"] += 1
                     _STATUS["last_message_at"] = datetime.now(UTC).isoformat()
                     try:
@@ -211,4 +307,5 @@ async def _run_interval(stop: asyncio.Event, interval: int) -> None:
         backoff = min(backoff * 2, 120.0)
 
 
-__all__ = ["apply", "apply_closed", "handle", "run", "status", "to_bar", "touch"]
+__all__ = ["STEP_MIN", "apply", "apply_closed", "flow", "handle", "handle_trades", "run", "status", "to_bar",
+           "touch"]

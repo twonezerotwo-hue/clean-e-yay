@@ -100,6 +100,10 @@ def _agent_eval() -> dict[str, Any]:
     return {"news_event_type_accuracy": rep["news_event_type"]["accuracy"],
             "injection_refusal_rate": rep["injection_guard"]["refusal_rate"],
             "false_refusal_rate": rep["injection_guard"]["false_refusal_rate"],
+            "grounding_checker_accuracy": rep["narrative_grounding"]["checker_accuracy"],
+            "live_ungrounded_rate": rep["narrative_grounding"]["live"]["ungrounded_rate"],
+            "live_narratives": rep["narrative_grounding"]["live"]["narratives"],
+            "tokens_by_source_7d": rep["narrative_grounding"]["live"]["tokens_by_source"],
             "floors": rep["floors"]}
 
 
