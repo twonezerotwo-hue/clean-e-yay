@@ -1017,6 +1017,26 @@ def _decide_core(
             size = max(0.0, round(size * brake_mult, 3))
             blocked_by.append("regime_risk_brake")
 
+    # ----- Portföy risk bütçesi (kh_size, YALNIZ küçültür) — açık riskler + bu adayın
+    # stopa kadar riski sermayenin config oranını aşamaz. -----
+    try:
+        max_pos_usd = float((load_thresholds().get("paper_trading") or {}).get("max_position_usd", 0.0))
+        price_now = next((q.price for q in snap.prices if q.symbol == symbol and q.price), None)
+        if max_pos_usd > 0 and price_now and size > 0:
+            from packages.paper.lifecycle import canonical_targets
+
+            tech_now = (snap.technicals_by_tf or {}).get(symbol, {}).get(timeframe)
+            tg = canonical_targets(symbol, cand_side, float(price_now), timeframe, getattr(tech_now, "atr", None))
+            stop_frac = abs(float(price_now) - float(tg.sl)) / float(price_now)
+            cand_risk = size * max_pos_usd * stop_frac
+            factor = portfolio.risk_budget_factor(open_positions or [], equity_usd, cand_risk)
+            if factor < 1.0:
+                restrictors.append(factor)
+                size = max(0.0, round(size * factor, 3))
+                blocked_by.append("portfolio_risk_budget")
+    except Exception:  # bütçe hesaplanamazsa boyut olduğu gibi (asla büyütmez)
+        pass
+
     # ----- Boyut hesabı sayı üretmediyse açılış yok (fail-closed) -----
     # NaN/inf bir çarpan karşılaştırmalardan sessizce geçer ("kısma yok" gibi
     # görünür) ve eski sıkıştırma kalıbında en büyük boyuta dönüşürdü. Bozuk

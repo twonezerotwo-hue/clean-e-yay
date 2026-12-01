@@ -56,3 +56,20 @@ def test_risk_findings_are_deterministic():
     assert kinds == ["concentration", "conflict", "data", "data"]
     assert any("%+10.0" in f["text"] for f in got)
     assert len({f["fp"] for f in got}) == 4
+
+
+def test_label_needs_text_or_graph_support_and_duration_range():
+    text = ("Houthi forces attacked two vessels near the Bab el-Mandeb strait on Monday, raising shipping "
+            "insurance costs across the region for the coming weeks.")
+    raw = {"labels": [
+        {"symbol": "BRENT", "direction": "bullish", "strength": 0.7, "duration_h": 72,
+         "quote": "Houthi forces attacked two vessels near the Bab el-Mandeb strait on Monday"},
+        {"symbol": "TEM", "direction": "bullish", "strength": 0.6, "duration_h": 5000,
+         "quote": "Houthi forces attacked two vessels near the Bab el-Mandeb strait on Monday"}]}
+    ok, dropped = news_analyst.validate(raw, text, {"BRENT", "TEM"})
+    assert dropped == 1 and len(ok) == 1                       # TEM: metinde ne kendisi ne grafik bağı var
+    assert ok[0]["support"].startswith("graph:") and ok[0]["duration_h"] == 72
+    assert news_analyst.graph_support("BTCUSD", "Sberbank rolls out crypto wallets") == "direct:crypto"
+    assert news_analyst.graph_support("TEM", "Satellite mapping finds gold in Kenya") is None
+    raw["labels"][0]["duration_h"] = 9999
+    assert news_analyst.validate(raw, text, {"BRENT"})[0][0]["duration_h"] is None
