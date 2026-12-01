@@ -1,0 +1,28 @@
+# Susturulan alt-sinyaller (kh_signals) — owner onayı ile değişir (Iron Law 6).
+#
+# Onay: 1 Aralık 2026, karar listesi "m_kh_signals" (sohbette "Önerilerinle devam et").
+# Kural: burada listelenen (zaman dilimi, alt-sinyal) çifti, alt-sinyal karnesi onu
+# hangi damgayla ölçerse ölçsün touche_backup ağırlığı ALMAZ. Karne ölçmeye devam
+# eder (panelde "SUSTURULDU" görünür); susturmayı kaldırmak yeni owner onayı ister.
+#
+# Kanıt:
+# - Alt-sinyal karnesi (27 Kasım 2026, v2_2, 9 sembol): beşi de INVERSE ve iki
+#   kronolojik yarıda da negatif.
+# - Yürüyen test (1 Aralık 2026, 5 katlama, önceden yazılmış ölçüt: hiçbir test
+#   katlamasında "eğitimde EDGE damgası + testte pozitif kenar" yok VE test
+#   katlamalarının en az 3'ünde kenar ≤ 0): dört çift GEÇTİ, 1d mum reddi GEÇMEDİ
+#   (son iki test katlamasında kenar +0,03 / +0,06 %) → susturulmadı.
+# - Şampiyon karşılaştırması: bugünkü karne ile dört çiftin ağırlığı zaten sıfır;
+#   susturma bugünkü kararları değiştirmez, ileride şans eseri EDGE damgası alıp
+#   oy kazanmalarını engeller (15m Bollinger 1. katlamada eğitimde EDGE, testte
+#   negatif çıktı).
+version: "1.0"
+approved_at: "2026-12-01"
+approved_by: owner
+source: "karar listesi m_kh_signals"
+muted:
+  "15m": [bollinger_fade]
+  "1h": [candle_rejection, fib_retracement]
+  "1d": [volume_thrust]
+not_muted:
+  "1d/candle_rejection": "Yürüyen test geçmedi: son iki test katlamasında kenar hafif pozitif."

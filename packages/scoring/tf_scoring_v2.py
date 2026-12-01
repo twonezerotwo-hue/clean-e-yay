@@ -21,6 +21,9 @@ REUSE (kopya yok). LOOK-AHEAD yok (çağıran son-bara kadar veriyi geçirir).
 """
 from __future__ import annotations
 
+import yaml
+
+from packages.data.registry.loader import CONFIG_DIR
 from packages.learning.subsignal_scorecard import sub_leans
 from packages.signals import (
     bollinger_fade,
@@ -71,6 +74,35 @@ def collect_leans(timeframe: str, bars: list) -> dict[str, float]:
     return leans
 
 
+MUTES_FILE = CONFIG_DIR / "signal_mutes_v1.0.yaml"
+_mutes_cache: tuple[float, dict] | None = None
+
+
+def mutes_config() -> dict:
+    """Owner onaylı susturma dosyası (kh_signals, 1 Aralık 2026). Dosya yoksa ya
+    da okunamazsa boş: susturma yalnız kısıtlar, eksikliği yeni oy doğurmaz —
+    karne kuralı (yalnız EDGE) yine geçerli."""
+    global _mutes_cache
+    try:
+        mtime = MUTES_FILE.stat().st_mtime
+    except OSError:
+        return {}
+    if _mutes_cache is not None and _mutes_cache[0] == mtime:
+        return _mutes_cache[1]
+    try:
+        data = yaml.safe_load(MUTES_FILE.read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError):
+        data = {}
+    _mutes_cache = (mtime, data)
+    return data
+
+
+def muted_signals() -> dict[str, frozenset[str]]:
+    """TF → susturulan alt-sinyal adları."""
+    raw = mutes_config().get("muted") or {}
+    return {str(tf): frozenset(str(n) for n in (names or [])) for tf, names in raw.items()}
+
+
 def signal_weights(scorecard: dict, timeframe: str) -> dict[str, float]:
     """touche_backup ağırlıkları: yalnız EDGE-damgalı sinyaller, ölçülen
     edge_ratio'larıyla (karne artifact'ından — koda gömme yok; karne haftalık
@@ -78,12 +110,15 @@ def signal_weights(scorecard: dict, timeframe: str) -> dict[str, float]:
 
     Walk-forward kanıtı (2026-07-06): adayları katmak kenarı SEYRELTİYOR
     (+0.27 < yalnız-kanıtlı +0.32) → aday/INVERSE/INSUFFICIENT ağırlık ALMAZ.
-    Karne yoksa boş dict (dürüst: kanıt yoksa backup yön üretmez)."""
+    Karne yoksa boş dict (dürüst: kanıt yoksa backup yön üretmez).
+    Owner'ın susturduğu çiftler (config/signal_mutes_v1.0.yaml) karne EDGE
+    dese bile ağırlık almaz."""
     per_tf = (scorecard.get("per_timeframe") or {}).get(timeframe) or {}
     signals = per_tf.get("signals") or {}
+    muted = muted_signals().get(timeframe, frozenset())
     out: dict[str, float] = {}
     for name, row in signals.items():
-        if row.get("verdict") != "EDGE":
+        if name in muted or row.get("verdict") != "EDGE":
             continue
         ratio = float(row.get("edge_ratio") or 0.0)
         if ratio > 0.0:
@@ -133,6 +168,8 @@ __all__ = [
     "ROLE",
     "collect_leans",
     "direction_score",
+    "muted_signals",
+    "mutes_config",
     "regime_directed",
     "signal_weights",
 ]

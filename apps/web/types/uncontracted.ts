@@ -77,6 +77,9 @@ export interface SubsignalScorecardView {
   universe_n?: number;
   per_timeframe?: Record<string, SubsignalTf>;
   note?: string;
+  // kh_signals — owner'ın susturduğu çiftler (TF → sinyal adları); oy almazlar.
+  muted?: Record<string, string[]>;
+  muted_approved_at?: string | null;
 }
 
 // Çıkış backtest — tek exit-config satırı (ızgara noktası).
