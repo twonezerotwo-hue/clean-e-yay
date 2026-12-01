@@ -8,10 +8,12 @@ PAPER_SAFE / NO_EXECUTION: store hiçbir emir üretmez, hiçbir karar hesaplamaz
 RiskGate'i çağırmaz, live provider'a gitmez. Yalnızca dict yazar/okur.
 
 Kurallar:
-- Atomik write (temp dosya + `os.replace`).
-- Bozuk dosya → crash yok (okunurken atlanır).
+- Depo tek SQLite dosyası (`<SNAPSHOT_STORE_PATH>/snapshots.sqlite`, hedef mimari st_ts):
+  gövde zlib ile sıkıştırılmış JSON (~10 kat küçük), zaman anahtarı ve id indeksli;
+  yazım tek işlem (yarım kayıt görünmez).
+- Klasöre bırakılan eski `<ts>__<id>.json` dosyaları ilk erişimde içe alınır ve
+  silinir (taşıma); okunamayan dosya `.bad` olur, crash yok.
 - `latest()` en yeni okunabilir snapshot'ı döner; `get(id)` id ile okur.
-- Dosya adı zaman-sıralı (`<ts>__<safe_id>.json`) → latest ucuz, id ile glob.
 - Testte `SNAPSHOT_STORE_PATH` env'i temp dir'e ayarlanır; live data gerekmez.
 
 ARCHITECTURE §3'te `packages/data/snapshot_store.py` olarak zaten tanımlıydı;
@@ -22,16 +24,26 @@ from __future__ import annotations
 import json
 import os
 import re
-from datetime import UTC, datetime
+import sqlite3
+import time
+import zlib
+from contextlib import closing
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
-
-from packages.ops.store import write_text_atomic
 
 SCHEMA_VERSION = 1
 DEFAULT_DIR = "data/runtime/snapshots"
 DEFAULT_MAX_SNAPSHOTS = 500
+DB_NAME = "snapshots.sqlite"
 
 _SAFE = re.compile(r"[^A-Za-z0-9_.-]")
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS snapshots (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT, ts_key TEXT NOT NULL, snapshot_id TEXT NOT NULL,
+  generated_at TEXT, recorded_at INTEGER NOT NULL, body BLOB NOT NULL);
+CREATE INDEX IF NOT EXISTS snapshots_ts ON snapshots(ts_key, seq);
+CREATE INDEX IF NOT EXISTS snapshots_id ON snapshots(snapshot_id);
+"""
 
 
 def _dir() -> Path:
@@ -46,7 +58,7 @@ def _max_snapshots() -> int:
 
 
 def _safe_id(snapshot_id: str) -> str:
-    """Path-traversal güvenli dosya parçası ('snap::abc' → 'snap__abc')."""
+    """Path-traversal güvenli parça ('snap::abc' → 'snap__abc')."""
     return _SAFE.sub("_", snapshot_id or "unknown")[:80]
 
 
@@ -55,172 +67,195 @@ def _ts_key(generated_at: str) -> str:
     return _SAFE.sub("", generated_at or "")[:32] or "00000000"
 
 
-def _filename(generated_at: str, snapshot_id: str) -> str:
-    return f"{_ts_key(generated_at)}__{_safe_id(snapshot_id)}.json"
-
-
-def _files() -> list[Path]:
+def _connect(create: bool) -> sqlite3.Connection | None:
     d = _dir()
-    if not d.exists():
-        return []
+    db = d / DB_NAME
+    legacy = d.exists() and any(d.glob("*.json"))
+    if not db.exists() and not (create or legacy):
+        return None
     try:
-        return sorted(p for p in d.glob("*.json") if p.is_file())
-    except OSError:
-        return []
+        d.mkdir(parents=True, exist_ok=True)
+        conn = sqlite3.connect(db, timeout=30)
+        conn.executescript(_SCHEMA)
+        if legacy:
+            _import_files(conn, d)
+    except (OSError, sqlite3.Error):
+        return None  # kilit/disk hatası: okuyan "kayıt yok" görür, çağıran patlamaz
+    return conn
 
 
-def _read(path: Path) -> dict | None:
+def _import_files(conn: sqlite3.Connection, d: Path) -> None:
+    """Eski dosya deposunu taşı: okunan dosya tabloya girer ve silinir."""
+    for src in sorted(d.glob("*.json")):
+        p = src.with_suffix(".importing")
+        try:
+            src.replace(p)  # sahiplen: aynı anda taşıyan ikinci süreç dosyayı bulamaz, ikilenmez
+        except OSError:
+            continue
+        try:
+            doc = json.loads(p.read_text(encoding="utf-8"))
+            if not isinstance(doc, dict) or not doc.get("snapshot_id"):
+                raise ValueError("not a snapshot")
+        except (OSError, ValueError, UnicodeDecodeError):
+            try:
+                p.replace(p.with_suffix(".bad"))
+            except OSError:
+                pass
+            continue
+        with conn:
+            conn.execute("INSERT INTO snapshots (ts_key, snapshot_id, generated_at, recorded_at, body) "
+                         "VALUES (?,?,?,?,?)", (p.name.split("__", 1)[0], str(doc["snapshot_id"]),
+                                                str(doc.get("generated_at") or ""), int(p.stat().st_mtime),
+                                                _pack(doc)))
+        p.unlink(missing_ok=True)
+
+
+def _pack(doc: dict) -> bytes:
+    return zlib.compress(json.dumps(doc, ensure_ascii=False, default=str).encode("utf-8"), 6)
+
+
+def _unpack(blob: bytes) -> dict | None:
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError, ValueError, UnicodeDecodeError):
-        return None  # bozuk/okunamaz → atla (crash yok)
+        data = json.loads(zlib.decompress(blob).decode("utf-8"))
+    except (zlib.error, ValueError, UnicodeDecodeError):
+        return None  # bozuk → atla (crash yok)
     return data if isinstance(data, dict) else None
 
 
+def _first(sql: str, args: tuple = ()) -> dict | None:
+    conn = _connect(create=False)
+    if conn is None:
+        return None
+    with closing(conn):
+        try:
+            for (blob,) in conn.execute(sql, args):
+                doc = _unpack(blob)
+                if doc is not None:
+                    return doc
+        except sqlite3.Error:
+            return None
+    return None
+
+
+def _all(sql: str, args: tuple = ()) -> list[dict]:
+    conn = _connect(create=False)
+    if conn is None:
+        return []
+    with closing(conn):
+        try:
+            return [d for (blob,) in conn.execute(sql, args) if (d := _unpack(blob)) is not None]
+        except sqlite3.Error:
+            return []
+
+
 def record(payload: dict) -> str | None:
-    """Snapshot'ı atomik yazar; snapshot_id döner (başarısızsa None).
+    """Snapshot'ı tek işlemde yazar; snapshot_id döner (başarısızsa None).
 
     Aynı snapshot_id zaten en güncel kayıtsa tekrar yazmaz (tick tekrarında
-    dosya çoğalmasını önler). Store yazımı ASLA çağıranı patlatmaz.
+    çoğalmayı önler). Store yazımı ASLA çağıranı patlatmaz.
     """
     if not isinstance(payload, dict):
         return None
     sid = str(payload.get("snapshot_id") or "")
     if not sid:
         return None
-
-    last = _latest_path()
-    if last is not None:
-        existing = _read(last)
-        if existing is not None and existing.get("snapshot_id") == sid:
-            return sid  # zaten en güncel — duplicate yazma
-
     body = dict(payload)
     body.setdefault("schema_version", SCHEMA_VERSION)
     gen = str(body.get("generated_at") or "")
-    d = _dir()
     try:
-        d.mkdir(parents=True, exist_ok=True)
-        final = d / _filename(gen, sid)
-        write_text_atomic(final, json.dumps(body, ensure_ascii=False, default=str))  # atomik: yarım dosya asla görünmez
-    except OSError:
+        conn = _connect(create=True)
+        if conn is None:
+            return None
+        with closing(conn):
+            last = conn.execute("SELECT snapshot_id FROM snapshots ORDER BY ts_key DESC, seq DESC LIMIT 1").fetchone()
+            if last is not None and last[0] == sid:
+                return sid  # zaten en güncel — duplicate yazma
+            with conn:
+                conn.execute("INSERT INTO snapshots (ts_key, snapshot_id, generated_at, recorded_at, body) "
+                             "VALUES (?,?,?,?,?)", (_ts_key(gen), sid, gen, int(time.time()), _pack(body)))
+                conn.execute("DELETE FROM snapshots WHERE seq NOT IN (SELECT seq FROM snapshots "
+                             "ORDER BY ts_key DESC, seq DESC LIMIT ?)", (_max_snapshots(),))
+    except (OSError, sqlite3.Error):
         return None
-    _prune()
     return sid
 
 
-def _prune() -> None:
-    """Ring-buffer: en eski dosyaları MAX sınırının üstündeyse sil."""
-    try:
-        files = _files()
-        excess = len(files) - _max_snapshots()
-        for p in files[: max(0, excess)]:
-            p.unlink(missing_ok=True)
-    except OSError:
-        pass
-
-
-def _latest_path() -> Path | None:
-    files = _files()
-    return files[-1] if files else None
-
-
 def latest() -> dict | None:
-    """En yeni OKUNABİLİR snapshot (bozuk dosyalar atlanır)."""
-    for p in reversed(_files()):
-        data = _read(p)
-        if data is not None:
-            return data
-    return None
+    """En yeni OKUNABİLİR snapshot (bozuk kayıtlar atlanır)."""
+    return _first("SELECT body FROM snapshots ORDER BY ts_key DESC, seq DESC")
 
 
 def get(snapshot_id: str) -> dict | None:
     """Verilen snapshot_id için en yeni okunabilir kayıt; yoksa None."""
-    safe = _safe_id(snapshot_id)
-    suffix = f"__{safe}.json"
-    matches = [p for p in _files() if p.name.endswith(suffix)]
-    for p in reversed(matches):
-        data = _read(p)
-        if data is not None:
-            return data
-    return None
+    return _first("SELECT body FROM snapshots WHERE snapshot_id = ? ORDER BY ts_key DESC, seq DESC",
+                  (str(snapshot_id),))
 
 
 def count() -> int:
-    """Diskteki snapshot dosyası sayısı (atomik write → yarım dosya yok)."""
-    return len(_files())
+    """Depodaki snapshot sayısı."""
+    conn = _connect(create=False)
+    if conn is None:
+        return 0
+    with closing(conn):
+        try:
+            return int(conn.execute("SELECT COUNT(*) FROM snapshots").fetchone()[0])
+        except sqlite3.Error:
+            return 0
 
 
 def all_docs() -> list[dict]:
-    """Tüm OKUNABİLİR snapshot'lar kronolojik (dosya adı = ts) sırada.
+    """Tüm OKUNABİLİR snapshot'lar kronolojik (en eski → en yeni) sırada.
 
-    R2 replay/backtest runner buradan okur; bozuk dosyalar atlanır. Live data
-    refetch YOK — yalnızca diskten. Çağıran sırayı garanti olarak kullanabilir
-    (en eski → en yeni).
+    R2 replay/backtest runner buradan okur; bozuk kayıtlar atlanır. Live data
+    refetch YOK — yalnızca diskten.
     """
-    out: list[dict] = []
-    for p in _files():
-        data = _read(p)
-        if data is not None:
-            out.append(data)
-    return out
+    return _all("SELECT body FROM snapshots ORDER BY ts_key, seq")
 
 
-def _file_ts(path: Path) -> datetime | None:
-    """Dosya adındaki zaman anahtarı ("2026-10-02T102603...") → UTC datetime."""
-    try:
-        return datetime.strptime(path.name[:17], "%Y-%m-%dT%H%M%S").replace(tzinfo=UTC)
-    except ValueError:
-        return None
+def _key(ts: datetime) -> str:
+    return ts.astimezone(UTC).strftime("%Y-%m-%dT%H%M%S")
 
 
 def nearest(target: datetime, *, side: str, max_gap_seconds: float) -> dict | None:
-    """`target`'a en yakın snapshot — `side="before"` (<= target) ya da `"after"`.
-
-    Yalnız seçilen TEK dosyayı okur (all_docs'un aksine ucuz); `max_gap_seconds`
-    dışındaysa None. Olay-sonrası takibin geriye dönük ölçümü için.
-    """
-    best: tuple[float, Path] | None = None
-    for p in _files():
-        ts = _file_ts(p)
-        if ts is None:
-            continue
-        gap = (target - ts).total_seconds() if side == "before" else (ts - target).total_seconds()
-        if 0 <= gap <= max_gap_seconds and (best is None or gap < best[0]):
-            best = (gap, p)
-    return _read(best[1]) if best else None
+    """`target`'a en yakın snapshot — `side="before"` (<= target) ya da `"after"`;
+    `max_gap_seconds` dışındaysa None. Olay-sonrası takibin geriye dönük ölçümü için."""
+    if target.tzinfo is None:
+        target = target.replace(tzinfo=UTC)
+    gap = timedelta(seconds=max_gap_seconds)
+    if side == "before":
+        return _first("SELECT body FROM snapshots WHERE substr(ts_key,1,17) BETWEEN ? AND ? "
+                      "ORDER BY ts_key DESC, seq DESC", (_key(target - gap), _key(target)))
+    return _first("SELECT body FROM snapshots WHERE substr(ts_key,1,17) BETWEEN ? AND ? "
+                  "ORDER BY ts_key, seq", (_key(target), _key(target + gap)))
 
 
 def recent(n: int) -> list[dict]:
-    """En yeni `n` okunabilir snapshot (yeniden eskiye) — yalnız o dosyalar okunur."""
-    out: list[dict] = []
-    for p in reversed(_files()):
-        if len(out) >= n:
-            break
-        data = _read(p)
-        if data is not None:
-            out.append(data)
-    return out
+    """En yeni `n` okunabilir snapshot (yeniden eskiye)."""
+    return _all("SELECT body FROM snapshots ORDER BY ts_key DESC, seq DESC LIMIT ?", (max(0, int(n)),))
 
 
 def list_ids() -> list[str]:
-    ids: list[str] = []
-    for p in _files():
-        data = _read(p)
-        if data is not None and data.get("snapshot_id"):
-            ids.append(str(data["snapshot_id"]))
-    return ids
+    conn = _connect(create=False)
+    if conn is None:
+        return []
+    with closing(conn):
+        try:
+            return [r[0] for r in conn.execute("SELECT snapshot_id FROM snapshots ORDER BY ts_key, seq")]
+        except sqlite3.Error:
+            return []
 
 
 def status() -> dict:
     """Store özeti — replay endpoint/panel için (read-only)."""
     latest_doc = latest()
+    db = _dir() / DB_NAME
     return {
         "snapshot_count": count(),
         "latest_snapshot_id": (latest_doc or {}).get("snapshot_id"),
         "latest_generated_at": (latest_doc or {}).get("generated_at"),
         "schema_version": SCHEMA_VERSION,
         "store_dir": str(_dir()),
+        "store_bytes": db.stat().st_size if db.exists() else 0,
     }
 
 

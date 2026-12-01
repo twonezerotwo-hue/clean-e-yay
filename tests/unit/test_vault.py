@@ -13,11 +13,11 @@ pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="DPAPI yalnız W
 
 def test_seal_load_unseal_roundtrip(tmp_path, monkeypatch):
     env = tmp_path / ".env"
-    env.write_text("LLM_MODE=ollama\nGROQ_API_KEY=\"gsk-test-123\"\nEXTRA_TOKEN=tok-9\nEMPTY_API_KEY=\n",
-                   encoding="utf-8")
+    env.write_text("LLM_MODE=ollama\nGROQ_API_KEY=\"gsk-test-123\"\nEXTRA_TOKEN=tok-9\nEMPTY_API_KEY=\n"
+                   "GROQ_API_KEY=later\n", encoding="utf-8")      # tekrar: ilk satır geçerli
     assert sorted(vault.seal(env)) == ["EXTRA_TOKEN", "GROQ_API_KEY"]
     text = env.read_text(encoding="utf-8")
-    assert "gsk-test-123" not in text and "tok-9" not in text and "LLM_MODE=ollama" in text
+    assert "gsk-test-123" not in text and "tok-9" not in text and "later" not in text and "LLM_MODE=ollama" in text
     assert "gsk-test-123" not in vault.path().read_text(encoding="utf-8")       # kasada şifreli
     assert vault.status()["names"] == ["EXTRA_TOKEN", "GROQ_API_KEY"]
     monkeypatch.delenv("GROQ_API_KEY", raising=False)

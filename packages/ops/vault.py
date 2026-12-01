@@ -95,9 +95,10 @@ def seal(env_path: Path | None = None) -> list[str]:
         if sep and not key.startswith("#") and value and _is_secret(key):
             if len(value) >= 2 and value[0] == value[-1] and value[0] in {"'", '"'}:
                 value = value[1:-1]
-            vault[key] = base64.b64encode(_crypt(value.encode("utf-8"), protect=True)).decode()
+            if key not in moved:  # yükleyiciler gibi ilk satır geçerli; tekrarlar yalnız yoruma döner
+                vault[key] = base64.b64encode(_crypt(value.encode("utf-8"), protect=True)).decode()
+                moved.append(key)
             out.append(f"# {key} {MARK}")
-            moved.append(key)
         else:
             out.append(raw)
     if moved:
@@ -117,7 +118,7 @@ def unseal(env_path: Path | None = None) -> list[str]:
         name = raw.strip()[2:].split(" ", 1)[0] if raw.strip().startswith("# ") and MARK in raw else None
         if name and name in vault:
             out.append(f"{name}={_crypt(base64.b64decode(vault[name]), protect=False).decode('utf-8')}")
-            back.append(name)
+            back += [] if name in back else [name]
         else:
             out.append(raw)
     write_text_atomic(env_path, "\n".join(out) + "\n")
