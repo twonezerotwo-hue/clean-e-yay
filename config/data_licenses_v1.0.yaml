@@ -166,3 +166,68 @@ licenses:
     third_party_display: derived
     redistribution: derived
     fee_note: Girdilerinin en kısıtlı hakkını taşır.
+  # ── Yeni veri kaynakları (1 Aralık 2026) — kanıt; karara girmez ──
+  defillama:
+    provider: DefiLlama açık API (stablecoin arzı)
+    terms_url: https://defillama.com/docs/api
+    personal_use: true
+    commercial_use: agreement
+    third_party_display: agreement
+    redistribution: "no"
+    fee_note: Ücretsiz açık uç; ticari kullanım ve gösterim için şartlar sağlayıcıyla doğrulanmalı.
+  blockchain_com:
+    provider: Blockchain.com Charts API (BTC zincir istatistikleri)
+    terms_url: https://www.blockchain.com/legal/terms
+    personal_use: true
+    commercial_use: agreement
+    third_party_display: agreement
+    redistribution: "no"
+    fee_note: Ücretsiz uç; ticari kullanım şartlara bağlı.
+  mempool_space:
+    provider: mempool.space açık API (BTC mempool ve ücretler)
+    terms_url: https://mempool.space/terms-of-service
+    personal_use: true
+    commercial_use: agreement
+    third_party_display: agreement
+    redistribution: "no"
+    fee_note: Herkese açık uç oran sınırlı; yoğun ticari kullanım için kurumsal plan.
+  alternative_me:
+    provider: Alternative.me Kripto Korku/Açgözlülük endeksi
+    terms_url: https://alternative.me/crypto/fear-and-greed-index/
+    personal_use: true
+    commercial_use: agreement
+    third_party_display: agreement
+    redistribution: "no"
+    fee_note: Ücretsiz; kaynak belirtilerek kullanım; ticari şartlar doğrulanmalı.
+  sec_edgar:
+    provider: SEC EDGAR (ABD Menkul Kıymetler ve Borsa Komisyonu)
+    terms_url: https://www.sec.gov/os/webmaster-faq#developers
+    personal_use: true
+    commercial_use: "yes"
+    third_party_display: "yes"
+    redistribution: "yes"
+    fee_note: ABD kamu verisi; saniyede 10 istek sınırı ve tanımlayıcı istemci adı.
+  openfda:
+    provider: openFDA (ABD Gıda ve İlaç Dairesi)
+    terms_url: https://open.fda.gov/terms/
+    personal_use: true
+    commercial_use: "yes"
+    third_party_display: "yes"
+    redistribution: "yes"
+    fee_note: Kamu malı (CC0); tıbbi karar için doğrulanmış değildir.
+  clinicaltrials_gov:
+    provider: ClinicalTrials.gov API (ABD Ulusal Tıp Kütüphanesi)
+    terms_url: https://clinicaltrials.gov/about-site/terms-conditions
+    personal_use: true
+    commercial_use: "yes"
+    third_party_display: "yes"
+    redistribution: "yes"
+    fee_note: ABD kamu verisi; kaynak belirtilmeli.
+  usaspending:
+    provider: USAspending.gov API (ABD Hazinesi)
+    terms_url: https://www.usaspending.gov/about
+    personal_use: true
+    commercial_use: "yes"
+    third_party_display: "yes"
+    redistribution: "yes"
+    fee_note: ABD kamu verisi.

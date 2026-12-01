@@ -381,6 +381,97 @@ sources:
     decision_usage: shadow_only
     fallback_to_mock: false
 
+  # ── Yeni veri kaynakları (1 Aralık 2026) — kanıt; karara girmez ──
+  - id: alt_stablecoins_defillama
+    kind: sentiment
+    asset: "USD stablecoin arzı"
+    fetcher: defillama
+    cadence_sec: 21600
+    decision_usage: analytics_only
+    role: evidence
+    fallback_to_mock: false
+
+  - id: alt_btc_onchain_blockchain_com
+    kind: onchain
+    asset: "BTC günlük işlem, hash oranı"
+    fetcher: blockchain_com
+    cadence_sec: 3600
+    decision_usage: analytics_only
+    role: evidence
+    fallback_to_mock: false
+
+  - id: alt_btc_mempool_space
+    kind: onchain
+    asset: "BTC mempool, ücretler"
+    fetcher: mempool_space
+    cadence_sec: 900
+    decision_usage: analytics_only
+    role: evidence
+    fallback_to_mock: false
+
+  - id: alt_fear_greed_alternative_me
+    kind: sentiment
+    asset: "Kripto Korku/Açgözlülük"
+    fetcher: alternative_me
+    cadence_sec: 21600
+    decision_usage: analytics_only
+    role: evidence
+    fallback_to_mock: false
+
+  - id: ref_corporate_actions_yahoo
+    kind: reference
+    asset: "Hisse/ETF temettü ve bölünme"
+    fetcher: yfinance
+    cadence_sec: 86400
+    decision_usage: analytics_only
+    role: evidence
+    fallback_to_mock: false
+
+  - id: fund_sec_edgar
+    kind: fundamentals
+    asset: "SEC dosyaları, sektör kodu"
+    fetcher: sec_edgar
+    cadence_sec: 43200
+    decision_usage: analytics_only
+    role: evidence
+    fallback_to_mock: false
+
+  - id: fund_earnings_finnhub
+    kind: fundamentals
+    asset: "Bilanço tarihi, beklenti, gerçekleşen"
+    fetcher: finnhub
+    cadence_sec: 43200
+    decision_usage: analytics_only
+    role: evidence
+    fallback_to_mock: false
+
+  - id: fund_openfda
+    kind: fundamentals
+    asset: "FDA cihaz izinleri ve ilaç kararları"
+    fetcher: openfda
+    cadence_sec: 86400
+    decision_usage: analytics_only
+    role: evidence
+    fallback_to_mock: false
+
+  - id: fund_clinicaltrials_gov
+    kind: fundamentals
+    asset: "Klinik çalışma durumu ve sonuçları"
+    fetcher: clinicaltrials_gov
+    cadence_sec: 86400
+    decision_usage: analytics_only
+    role: evidence
+    fallback_to_mock: false
+
+  - id: fund_usaspending
+    kind: fundamentals
+    asset: "Federal sözleşmeler"
+    fetcher: usaspending
+    cadence_sec: 604800
+    decision_usage: analytics_only
+    role: evidence
+    fallback_to_mock: false
+
 # Runtime ile registry arasında sessiz kopma olmaması için makine-okunur
 # envanter. Count değerleri testte provider modüllerinden doğrulanır.
 runtime_inventory:

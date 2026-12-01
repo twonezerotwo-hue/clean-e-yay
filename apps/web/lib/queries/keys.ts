@@ -94,4 +94,7 @@ export const qk = {
   riskProfile: ["risk", "profile"] as const,
   adminRegistry: ["system", "registry", "admin"] as const,
   championReplay: ["learning", "champion-replay"] as const,
+  altData: ["data", "alt"] as const,
+  referenceData: ["data", "reference"] as const,
+  fundamentals: ["data", "fundamentals"] as const,
 };

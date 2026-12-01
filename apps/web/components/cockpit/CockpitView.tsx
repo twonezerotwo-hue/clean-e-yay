@@ -69,6 +69,7 @@ import { DecisionChainPanel } from "@/components/panels/DecisionChainPanel";
 import { RiskProfilePanel } from "@/components/panels/RiskProfilePanel";
 import { AdminPanel } from "@/components/panels/AdminPanel";
 import { PerformanceScorecardPanel } from "@/components/panels/PerformanceScorecardPanel";
+import { ExternalDataPanel } from "@/components/panels/ExternalDataPanel";
 import type { CockpitBrief } from "@/types/generated/api";
 
 import { HolographicSignalDeck } from "./HolographicSignalDeck";
@@ -1332,6 +1333,15 @@ export function CockpitView() {
               badge="read-only"
             >
               <WorldBriefPanel detail />
+            </Layer2DetailGroup>
+
+            <Layer2DetailGroup
+              index="0+"
+              title="Piyasa Disi Kanit"
+              detail="Kripto duyarliligi ve zincir verisi, vadeli kontrat vade gunleri ve tatiller, hisselerin bilanco, SEC, FDA, klinik calisma ve sozlesme ozeti; karara girmez."
+              badge="read-only"
+            >
+              <ExternalDataPanel />
             </Layer2DetailGroup>
 
             <div className="layer2-command-strip grid gap-3 sm:grid-cols-2 xl:grid-cols-4">

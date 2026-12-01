@@ -237,9 +237,17 @@ def _registry_runtime_summary(provider_status: dict | None) -> dict:
         for row in registry_rows
         if isinstance(row, dict) and row.get("role") == "fallback"
     }
+    # Kanıt kaynakları (src_alt/src_ref/src_fund) öğrenme turunda çalışır, anlık görüntünün
+    # sağlayıcı durumunda görünmez; eksik sayılmaz.
+    evidence_only = {
+        str(row.get("fetcher") or "").lower()
+        for row in registry_rows
+        if isinstance(row, dict) and row.get("role") == "evidence"
+    } - {f for f in expected if any(r.get("fetcher") == f and r.get("role") != "evidence"
+                                    for r in registry_rows if isinstance(r, dict))}
     missing = sorted(
         fetcher for fetcher in expected
-        if fetcher not in policy_only and fetcher not in fallback_only
+        if fetcher not in policy_only and fetcher not in fallback_only and fetcher not in evidence_only
         and not (fetcher_aliases.get(fetcher, {fetcher}) & observed)
     )
     mapped_runtime = set().union(*(fetcher_aliases.get(fetcher, {fetcher}) for fetcher in expected))
@@ -250,6 +258,7 @@ def _registry_runtime_summary(provider_status: dict | None) -> dict:
         "unknown_fetchers": missing,
         "policy_only_fetchers": sorted(expected & policy_only),
         "fallback_fetchers": sorted(fallback_only),
+        "evidence_fetchers": sorted(evidence_only),
         "unregistered_runtime_providers": sorted(runtime - mapped_runtime),
         "status": "OK" if not missing else "INCOMPLETE",
     }

@@ -83,7 +83,10 @@ import type {
 } from "@/types/uncontracted";
 import type {
   AdminRegistryView,
+  AltDataView,
   ChampionReplayView,
+  FundamentalsView,
+  ReferenceDataView,
   DecisionChainView,
   RiskProfileUpdate,
   RiskProfileView,
@@ -596,6 +599,10 @@ export const api = {
   // Yönetim (ui_admin): ayar ömürleri, veri lisansları, uyum, ajan değerlendirme.
   adminRegistry: () => fetchJSON<AdminRegistryView>("/api/v1/system/registry"),
   championReplay: () => fetchJSON<ChampionReplayView>("/api/v1/learning/champion-replay"),
+  // Yeni veri kaynakları (kanıt; karara girmez).
+  altData: () => fetchJSON<AltDataView>("/api/v1/data/alt"),
+  referenceData: () => fetchJSON<ReferenceDataView>("/api/v1/data/reference"),
+  fundamentals: () => fetchJSON<FundamentalsView>("/api/v1/data/fundamentals"),
   closePaperPosition: (positionId: string) =>
     fetchJSON<ClosePositionResult>(
       `/api/v1/paper-trading/positions/${positionId}/close`,

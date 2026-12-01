@@ -49,6 +49,11 @@ retention:
     keep: forever
     env: BAR_HISTORY_DIR
     code_default: null
+  fund_events:
+    what: Şirket olayları defteri (bilanço sonucu, dosya, FDA, klinik çalışma; ilk görülme anıyla)
+    keep: 4 MiB + 1 rotated generation
+    env: FUND_EVENTS_PATH
+    code_default: 4194304
   event_log:
     what: Olay yolu günlüğü (karar, bildirim, pozisyon olayları)
     keep: 8 MiB + 1 rotated generation

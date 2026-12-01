@@ -124,4 +124,46 @@ export type PerformanceExtras = {
   regime_calibration?: Record<string, { n: number; predicted: number; actual: number; gap: number }> | null;
 };
 
+// Yeni veri kaynakları (src_alt, src_ref, src_fund) — /api/v1/data/{alt,reference,fundamentals}.
+export type SourceRow<T> = { status?: string; fetched_at?: string | null; error?: string | null; data?: T | null };
+
+export type AltDataView = {
+  generated_at?: string;
+  missing?: string[];
+  sources?: {
+    stablecoins?: SourceRow<{ total_usd: number; change_1d_pct?: number | null; change_7d_pct?: number | null;
+      change_30d_pct?: number | null }>;
+    btc_onchain?: SourceRow<{ transactions_per_day?: { last: number; avg_7d: number; avg_30d: number } | null;
+      hash_rate_th_s?: { last: number; avg_7d: number; avg_30d: number } | null }>;
+    mempool?: SourceRow<{ pending_tx?: number; fee_fastest_sat_vb?: number; fee_hour_sat_vb?: number }>;
+    fear_greed?: SourceRow<{ value: number; classification?: string; avg_7d?: number }>;
+  };
+};
+
+export type FuturesRow = { contract_month: string; last_trade: string; days: number; business_days: number };
+
+export type ReferenceDataView = {
+  generated_at?: string;
+  futures?: Record<string, { ticker: string; venue: string; front: FuturesRow; next: FuturesRow[]; roll_window: boolean }>;
+  holidays?: Record<string, string[]>;
+  sources?: { corporate_actions?: SourceRow<Record<string, { dividends: { date: string; amount: number }[];
+    splits: { date: string; ratio: string }[] }>> };
+};
+
+export type FundSignal = { direction: string; strength: number; sector_etf?: string | null; sector_strength?: number };
+
+export type FundamentalsRow = {
+  name?: string | null;
+  sector_etf?: string | null;
+  filings?: { form: string; filed: string }[];
+  earnings?: { reported?: { date: string; eps_surprise_pct?: number | null; revenue_surprise_pct?: number | null }[];
+    next?: { date?: string; hour?: string } | null } | null;
+  fda?: { devices?: { date?: string }[]; drugs?: { date?: string }[] } | null;
+  trials?: { by_status?: Record<string, number> } | null;
+  contracts?: { awards?: number; total_usd?: number; capped?: boolean } | null;
+  signal?: FundSignal | null;
+};
+
+export type FundamentalsView = { generated_at?: string; authority?: string; by_symbol?: Record<string, FundamentalsRow> };
+
 export type ReadinessCriterion = { id: string; passed: boolean; target?: string; reason?: string };
