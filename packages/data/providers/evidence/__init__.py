@@ -30,6 +30,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from packages.data.providers import connector
 from packages.ops.store import write_text_atomic
 
 TIMEOUT_SEC = 15.0
@@ -92,7 +93,8 @@ def _ctx() -> ssl.SSLContext:
 
 def _get_json(url: str) -> Any:
     req = urllib.request.Request(url, headers={"User-Agent": _UA, "Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=TIMEOUT_SEC, context=_ctx()) as resp:
+    # dp_connect: bütün sağlayıcı istekleri tek bağlayıcıdan (devre kesici, tek yeniden deneme).
+    with connector.urlopen(req, timeout=TIMEOUT_SEC) as resp:
         return json.loads(resp.read().decode("utf-8", "replace"))
 
 
