@@ -411,8 +411,9 @@ class OllamaClient:
 
     def complete(
         self, system: str, user: str, max_tokens: int, temperature: float = 0.2,
-        *, json_mode: bool = False,
+        *, json_mode: bool = False, images: list[str] | None = None,
     ) -> LLMCompletion | None:
+        """``images``: base64 PNG listesi (yalnız görsel model; grafik ajanı)."""
         # Never silently truncate financial context.
         if len(system) + len(user) > self.max_input_chars:
             return None
@@ -426,7 +427,7 @@ class OllamaClient:
             "think": False,
             "messages": [
                 {"role": "system", "content": system},
-                {"role": "user", "content": user},
+                {"role": "user", "content": user, **({"images": list(images)} if images else {})},
             ],
             "options": {
                 "temperature": float(temperature),

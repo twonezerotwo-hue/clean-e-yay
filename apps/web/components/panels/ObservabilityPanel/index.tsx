@@ -57,6 +57,15 @@ export function ObservabilityPanel() {
   const hosts = Object.entries(data.connectors?.hosts ?? {})
     .filter(([, h]) => h.state !== "closed" || h.failures > 0 || h.retries > 0)
     .sort(([, a], [, b]) => Number(b.state === "open") - Number(a.state === "open") || b.failures - a.failures);
+  // Ajanlar (ag_orch): çağrı/sonuç; grafik ajanı (ag_chart) son incelemeler ve sistemle uyum (kh_chart).
+  const agents = Object.entries(data.agents?.agents ?? {});
+  const chart = data.agents?.chart;
+  const AGREE: Record<string, { label: string; tone: string }> = {
+    agree: { label: "uyumlu", tone: "text-emerald-300" },
+    partial: { label: "kısmen", tone: "text-white/70" },
+    contradict: { label: "ÇELİŞKİ", tone: "text-amber-200" },
+    no_system_view: { label: "sistem görüşü yok", tone: "text-white/45" },
+  };
 
   return (
     <PanelFrame id="observability">
@@ -132,6 +141,40 @@ export function ObservabilityPanel() {
                        tone={h.state === "open" ? "text-amber-200" : "text-white/70"} />
                 </li>
               ))}
+            </ul>
+          )}
+        </Box>
+      </div>
+      <div className="mt-2 grid gap-2 md:grid-cols-2">
+        <Box title={`Ajanlar · ${data.agents?.vision_model ? `görsel ${data.agents.vision_model}` : "orkestratör"}`}>
+          {agents.length === 0 ? (
+            <div className="text-[11px] text-white/45">Ajan kaydı okunamadı.</div>
+          ) : (
+            <ul className="space-y-0.5">
+              {agents.map(([name, a]) => (
+                <li key={name} title={Object.entries(a.outcomes).map(([k, v]) => `${k} ${v}`).join(" · ")}>
+                  <Row label={`${name} · ${a.task === "vision" ? "görsel" : "metin"} · ${a.privacy === "private" ? "yerel" : "kamu"}`}
+                       value={`bugün ${a.calls_today}/${a.daily_calls ?? "—"} · başarılı ${a.outcomes.ok ?? 0}${a.avg_latency_ms ? ` · ${(a.avg_latency_ms / 1000).toFixed(1)} sn` : ""}`} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </Box>
+        <Box title={`Grafik ajanı · ${chart?.reviews ?? 0} inceleme${chart?.agreement ? ` · çelişki ${chart.agreement.contradict}` : ""}`}>
+          {!chart || chart.status !== "OK" ? (
+            <div className="text-[11px] text-white/45">Henüz grafik incelemesi yok (yerel görsel model gerekir).</div>
+          ) : (
+            <ul className="max-h-40 space-y-0.5 overflow-y-auto pr-1 [scrollbar-width:thin]">
+              {(chart.recent ?? []).map((r) => {
+                const ag = AGREE[r.agreement ?? ""] ?? { label: "—", tone: "text-white/45" };
+                return (
+                  <li key={`${r.symbol}-${r.timeframe}`}
+                      title={[r.note, (r.levels ?? []).map((l) => `${l.kind === "support" ? "destek" : "direnç"} ${l.price}`).join(", ")].filter(Boolean).join(" · ")}>
+                    <Row label={`${r.symbol} ${r.timeframe}${r.tagged ? " ★" : ""} · ${r.pattern ?? "—"} · ajan ${r.bias ?? "—"} / sistem ${r.system_lean ?? "—"}`}
+                         value={ag.label} tone={ag.tone} />
+                  </li>
+                );
+              })}
             </ul>
           )}
         </Box>

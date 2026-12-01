@@ -80,8 +80,9 @@ def _seen() -> set[str]:
 
 
 def run(client: Any = None, limit: int = PER_RUN) -> dict[str, Any]:
-    """Etiketlenmemiş en yeni makaleleri etiketle; özet döndür."""
-    from packages.agent.llm import budget
+    """Etiketlenmemiş en yeni makaleleri etiketle; özet döndür. Çağrı orkestratörden
+    geçer (model, bütçe, enjeksiyon süzgeci, şema, çalışma kaydı)."""
+    from packages.agent import orchestrator
     from packages.agent.llm import client as llm_client
     from packages.data.providers.news import article_enrichment
     from packages.data.registry import assets as asset_registry
@@ -100,17 +101,16 @@ def run(client: Any = None, limit: int = PER_RUN) -> dict[str, Any]:
         text = str(art.get("excerpt") or art.get("description") or "")[:MAX_TEXT_CHARS]
         user = (f"VARLIK LİSTESİ: {', '.join(sorted(universe))}\nBAŞLIK: {art.get('title') or ''}\n"
                 f"MAKALE METNİ:\n{text}")
-        gated = budget.gate(client, (len(SYSTEM) + len(user)) // 4 + 400)
-        comp = gated.complete(SYSTEM, user, 400, 0.0) if gated is not None else None
-        if comp is None:
+        res = orchestrator.call("news_analyst", SYSTEM, user, untrusted=text, client=client)
+        if res.outcome in {"no_model", "over_budget", "error"}:
             continue
-        budget.record(comp.input_tokens + comp.output_tokens, comp.source)
-        ok, bad = validate(_parse(comp.text), text, universe)
+        # Süzgece takılan metin etiketlenmez ama defterde işaretlenir (yeniden denenmez).
+        ok, bad = validate(res.data, text, universe) if res.outcome != "blocked_input" else ([], 0)
         labels += len(ok)
         dropped += bad
         rows.append({"key": art.get("key"), "url": art.get("url"), "source": art.get("source"),
-                     "title": art.get("title"), "labeled_at": time.time(), "model": comp.model,
-                     "labels": ok, "dropped": bad})
+                     "title": art.get("title"), "labeled_at": time.time(), "model": res.model,
+                     "labels": ok, "dropped": bad, **({"blocked": True} if res.outcome == "blocked_input" else {})})
         written += 1
     if rows:
         p = path()
