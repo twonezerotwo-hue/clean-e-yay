@@ -93,6 +93,7 @@ def get_snapshot() -> dict:
                 "status": p.status,
                 "error": p.error,
                 "fallback": p.fallback,
+                "unit": p.unit,
             }
             for p in snap.prices
         ],

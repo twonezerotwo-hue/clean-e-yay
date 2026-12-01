@@ -111,6 +111,12 @@ def providers() -> dict[str, Any]:
     return {"count": len(out), "ok": len(ok), "by_provider": out}
 
 
+def _binance_status() -> dict[str, Any]:
+    from packages.data.providers.ohlcv import binance_ws
+
+    return binance_ws.status()
+
+
 def _cost() -> dict[str, Any]:
     """Maliyet: bugünkü uzak YZ token kullanımı ve günlük bütçe (veri kaynakları ücretsiz plan)."""
     try:
@@ -142,7 +148,7 @@ def report(now: datetime | None = None) -> dict[str, Any]:
                  "total_sec": (tick.get("stages_sec") or {}).get("total")},
         "providers": providers(),
         "quota": quota.usage(),
-        "streams": {"kraken_ws": kraken_ws.status()},
+        "streams": {"kraken_ws": kraken_ws.status(), "binance_ws": _binance_status()},
         "cost": _cost(),
         "learning": {k: last_run.get(k) for k in ("status", "completed_at", "duration_ms")}
                     | {"errors": len(last_run.get("errors") or [])},

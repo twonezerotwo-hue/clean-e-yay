@@ -45,6 +45,19 @@ def get_json(url: str, *, headers: dict[str, str] | None = None, data: bytes | N
         return None
 
 
+def get_text(url: str, *, headers: dict[str, str] | None = None, timeout: float = TIMEOUT_SEC,
+             max_bytes: int = 4_000_000) -> str | None:
+    """Metin/HTML gövde (en çok ``max_bytes``); hata ya da test modunda None."""
+    if not network_allowed():
+        return None
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": UA, **(headers or {})})
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return resp.read(max_bytes).decode("utf-8", "replace")
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+        return None
+
+
 def now_iso() -> str:
     return datetime.now(UTC).isoformat()
 
@@ -96,4 +109,4 @@ def load(path: Path) -> dict:
         return {}
 
 
-__all__ = ["UA", "Refresher", "get_json", "load", "network_allowed", "now_iso"]
+__all__ = ["UA", "Refresher", "get_json", "get_text", "load", "network_allowed", "now_iso"]

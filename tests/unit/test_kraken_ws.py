@@ -65,3 +65,38 @@ def test_stream_closes_previous_candle_and_touches_complete_cache(monkeypatch):
     assert kraken_ws.touch("BTCUSD", "15m", T0 + 3 * STEP) == "touched"
     assert kraken_ws.touch("BTCUSD", "15m", T0 + 5 * STEP) == "incomplete"   # 3, 4 henüz yok
     assert kraken_ws.handle({"channel": "heartbeat"}, now=1200.0) == []
+
+
+def test_trade_flow_window_and_buy_share():
+    kraken_ws._TRADES.clear()
+    kraken_ws._LAST_TRADE.clear()
+    msg = {"channel": "trade", "type": "update", "data": [
+        {"symbol": "BTC/USD", "side": "buy", "price": 100.0, "qty": 3.0, "timestamp": "t1"},
+        {"symbol": "BTC/USD", "side": "sell", "price": 100.0, "qty": 1.0, "timestamp": "t2"},
+        {"symbol": "XRP/USD", "side": "buy", "price": 1.0, "qty": 1.0}]}
+    assert kraken_ws.handle_trades(msg, now=1000.0) == 2
+    f = kraken_ws.flow(now=1001.0)["BTCUSD"]
+    assert f["price"] == 100.0 and f["trades_5m"] == 2 and f["buy_share_5m"] == 0.75
+    assert kraken_ws.flow(now=1000.0 + 301)["BTCUSD"]["trades_5m"] == 0   # pencere dışı
+
+
+def test_binance_stream_closes_and_touches():
+    from packages.data.providers.ohlcv import binance_ws
+
+    def bar(i, close=1.0):
+        return OHLCVBar(symbol="DODO", timeframe="15m", ts=T0 + i * STEP, open=close, high=close + 0.1,
+                        low=close - 0.1, close=close, volume=5.0, source="binance_spot", verified=True)
+
+    cache.save("DODO", "15m", [bar(0), bar(1)])
+    k = {"s": "DODOUSDT", "i": "15m", "t": int((T0 + 2 * STEP).timestamp() * 1000), "o": "1", "h": "1.2",
+         "l": "0.9", "c": "1.1", "v": "7", "x": True}
+    acts = binance_ws.handle({"stream": "dodousdt@kline_15m", "data": {"k": k}}, {"DODOUSDT": "DODO"}, now=0.0)
+    binance_ws.apply(acts)
+    bars = cache.load("DODO", "15m").bars
+    assert [b.close for b in bars] == [1.0, 1.0, 1.1] and bars[-1].source == "binance_spot"
+    live = {**k, "t": int((T0 + 3 * STEP).timestamp() * 1000), "x": False}
+    acts = binance_ws.handle({"data": {"k": live}}, {"DODOUSDT": "DODO"}, now=100.0)
+    assert acts and acts[0][0] == "touch"
+    binance_ws.apply(acts)
+    assert binance_ws.status()["touched"] >= 1
+    assert binance_ws.stream_url({"DODO": "DODOUSDT"}).endswith("dodousdt@kline_1w")

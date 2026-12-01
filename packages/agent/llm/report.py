@@ -406,6 +406,9 @@ def _llm_section(persona: str, ctx: dict, client) -> tuple[PersonaSection | None
     parsed = _parse_llm_text(comp.text)
     if parsed is None:
         return None, used
+    from packages.learning import agent_eval
+
+    agent_eval.observe(f"persona:{persona}", comp.text, user, model=comp.model, source=comp.source, tokens=used)
     return (
         PersonaSection(
             persona=persona,

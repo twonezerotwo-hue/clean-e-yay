@@ -53,6 +53,7 @@ class PriceQuote(BaseModel):
     status: PriceStatus = "DATA_UNAVAILABLE"
     error: str | None = None
     fallback: bool = False  # geriye dönük uyumluluk için
+    unit: str | None = None  # dp_norm: USD, USD/ozt, USD/bbl, index, % (normalize.unit_for)
 
 
 class OHLCVBar(BaseModel):

@@ -1076,6 +1076,8 @@ export type LivePrice = {
   status: PriceStatus;
   error: string | null;
   fallback: boolean;
+  /** dp_norm: USD, USD/ozt, USD/bbl, USD/lb, USD/MMBtu, USc/lb, index ya da %. */
+  unit?: string | null;
 };
 
 // SnapshotMode (mock_mode/mock_warning/test_mock) was a dead friendly type — never

@@ -116,6 +116,7 @@ REGISTRY: dict[str, str] = {
     "EVENT_LOG_PATH": "path",
     "FUNDAMENTALS_PATH": "path",
     "FUND_EVENTS_PATH": "path",
+    "AGENT_EVAL_LOG_PATH": "path",
     "REFERENCE_DATA_PATH": "path",
     "EVENT_OFFSETS_PATH": "path",
     "EVENT_OUTCOMES_PATH": "path",

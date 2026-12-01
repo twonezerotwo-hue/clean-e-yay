@@ -3264,6 +3264,8 @@ export interface components {
             status: "OK" | "DATA_UNAVAILABLE" | "MOCK";
             error?: string | null;
             fallback: boolean;
+            /** @description Birim (dp_norm) — USD, USD/ozt, USD/bbl, USD/lb, USD/MMBtu, USc/lb, index ya da %. */
+            unit?: string | null;
         };
         /** @description Provenance damgası (LIVE / SIMULATION / INSUFFICIENT_DATA). */
         ProvenanceMode: {

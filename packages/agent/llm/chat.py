@@ -1635,6 +1635,11 @@ def _clean_llm_result(prep: dict, comp) -> dict:
         "llm": {"mode": prep["mode"], "model": comp.model, "source": "llm",
                 "cached": False, "fallback_reason": None},
     }
+    from packages.learning import agent_eval
+
+    agent_eval.observe("chat", comp.text, f"{_prompt_context(prep['ctx'])}\n{prep['grounded']}",
+                       model=comp.model, source=getattr(comp, "source", None),
+                       tokens=getattr(comp, "input_tokens", 0) + getattr(comp, "output_tokens", 0))
     cache.put(prep["cache_key"], result)
     return {**prep["base"], **result}
 

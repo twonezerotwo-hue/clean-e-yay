@@ -3690,6 +3690,10 @@ components:
         status: { type: string, enum: [OK, DATA_UNAVAILABLE, MOCK] }
         error: { type: string, nullable: true }
         fallback: { type: boolean }
+        unit:
+          type: string
+          nullable: true
+          description: Birim (dp_norm) — USD, USD/ozt, USD/bbl, USD/lb, USD/MMBtu, USc/lb, index ya da %.
 
     ProvenanceMode:
       type: object

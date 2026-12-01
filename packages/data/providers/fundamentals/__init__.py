@@ -20,6 +20,7 @@ kapı ya da boyuta girmez; karara bağlanması ölçüm ve owner kararı ister.
 """
 from __future__ import annotations
 
+import html
 import json
 import os
 import re
@@ -31,6 +32,7 @@ from typing import Any
 from packages.data.providers.sources_common import (
     Refresher,
     get_json,
+    get_text,
     load,
     network_allowed,
     now_iso,
@@ -38,7 +40,7 @@ from packages.data.providers.sources_common import (
 from packages.ops.store import append_jsonl_rotating
 
 EVERY = {"sec_map": 7 * 86400, "sec": 12 * 3600, "earnings": 12 * 3600, "fda": 86400, "trials": 86400,
-         "contracts": 7 * 86400}
+         "contracts": 7 * 86400, "guidance": 12 * 3600}
 FILING_FORMS = {"8-K", "10-Q", "10-K", "6-K", "20-F", "S-1", "S-3", "DEF 14A"}
 EVENTS_MAX_BYTES = 4 * 1024 * 1024
 
@@ -209,6 +211,64 @@ def contracts(word: str, today: date) -> dict | None:
                     for r in rows[:3]]}
 
 
+# ── rehberlik (dp_fund): sonuç 8-K'sının (madde 2.02) basın bülteninden ─────────
+_GUIDE_KEY = re.compile(r"\b(guidance|outlook|expects?|expected|anticipates?|forecasts?|reaffirm\w*|reiterat\w*)\b", re.I)
+_GUIDE_TOPIC = re.compile(r"revenue|gross margin|operating margin|EPS|earnings per share|net income|"
+                          r"adjusted EBITDA|sales", re.I)
+_LEGAL = re.compile(r"forward-looking|safe harbor|could differ|risks and uncertainties|does not provide guidance", re.I)
+_GUIDE_WORD = re.compile(r"\b(guidance|outlook)\b", re.I)
+_DIRECTIONS = (
+    ("lowered", re.compile(r"\b(lower\w*|reduc\w*|cut\w*|withdr[ae]w\w*|below (?:the |its )?(?:prior|previous))\b", re.I)),
+    ("raised", re.compile(r"\b(increas\w*|rais\w*|boost\w*|above (?:the |its )?(?:prior|previous))\b", re.I)),
+    ("reaffirmed", re.compile(r"\b(reaffirm\w*|reiterat\w*|maintain\w*)\b", re.I)),
+)
+
+
+def classify_guidance(text: str) -> dict | None:
+    """Beklenti cümleleri ve yönü: yön kelimesi 'guidance/outlook'a 60 karakter yakın olmalı
+    (geçmiş dönemin 'gelir arttı' cümlesi yükseltme sayılmaz). Yön yoksa 'issued'."""
+    text = re.sub(r"\s+", " ", text)
+    windows, last = [], -999
+    for m in _GUIDE_KEY.finditer(text):
+        if m.start() - last < 200:
+            continue
+        w = text[max(0, m.start() - 120): m.start() + 260]
+        if _GUIDE_TOPIC.search(w) and not _LEGAL.search(w):
+            windows.append(w)
+            last = m.start()
+    if not windows:
+        return None
+    found = set()
+    for w in windows:
+        for g in _GUIDE_WORD.finditer(w):
+            near = w[max(0, g.start() - 60): g.end() + 60]
+            for name, rx in _DIRECTIONS:
+                if rx.search(near):
+                    found.add(name)
+    direction = next((n for n, _ in _DIRECTIONS if n in found), "issued")
+    return {"direction": direction, "snippets": [w.strip()[:300] for w in windows[:3]]}
+
+
+def guidance(cik: int, filing: dict) -> dict | None:
+    acc = str(filing.get("accession") or "").replace("-", "")
+    base = f"https://www.sec.gov/Archives/edgar/data/{cik}/{acc}"
+    idx = get_json(f"{base}/index.json")
+    items = ((idx or {}).get("directory") or {}).get("item") or []
+    docs = sorted((i for i in items if str(i.get("name", "")).lower().endswith((".htm", ".html"))
+                   and not re.match(r"(R\d+|.*index.*)\.htm", str(i.get("name")), re.I)),
+                  key=lambda i: -int(i.get("size") or 0))
+    if not docs:
+        return None
+    body = get_text(f"{base}/{docs[0]['name']}")
+    if not body:
+        return None
+    found = classify_guidance(html.unescape(re.sub(r"<[^>]+>", " ", body)))
+    if found is None:
+        return {"filed": filing.get("filed"), "accession": filing.get("accession"), "direction": "none",
+                "snippets": []}
+    return {"filed": filing.get("filed"), "accession": filing.get("accession"), **found}
+
+
 # ── temel analiz kanıtı (kh_fund) ────────────────────────────────────────────
 def _clip(x: float) -> float:
     return max(-1.0, min(1.0, x))
@@ -225,6 +285,10 @@ def signal(row: dict, today: date) -> dict | None:
             parts.append({"source": "earnings", "score": round(score, 3), "eps_surprise_pct": eps,
                           "revenue_surprise_pct": rev, "date": last["date"]})
     recent = (today - timedelta(days=30)).isoformat()
+    g = row.get("guidance") or {}
+    if (g.get("filed") or "") >= recent and g.get("direction") in {"raised", "lowered"}:
+        parts.append({"source": "guidance", "score": 0.3 if g["direction"] == "raised" else -0.4,
+                      "direction": g["direction"], "filed": g.get("filed")})
     f = row.get("fda") or {}
     if any((d.get("date") or "") >= recent for d in (f.get("devices") or []) + (f.get("drugs") or [])):
         parts.append({"source": "fda", "score": 0.5})
@@ -246,6 +310,9 @@ def _events(symbol: str, row: dict) -> list[tuple[str, dict]]:
         out.append((f"{symbol}|earnings|{e.get('date')}", {"type": "earnings", **e}))
     for f in row.get("filings") or []:
         out.append((f"{symbol}|filing|{f.get('accession')}", {"type": "filing", **f}))
+    g = row.get("guidance") or {}
+    if g.get("accession") and g.get("direction") not in {None, "none"}:
+        out.append((f"{symbol}|guidance|{g['accession']}", {"type": "guidance", **g}))
     fd = row.get("fda") or {}
     for d in fd.get("devices") or []:
         out.append((f"{symbol}|fda_device|{d.get('k_number')}", {"type": "fda_device", **d}))
@@ -308,6 +375,12 @@ def collect(force: bool = False, today: date | None = None) -> dict:
         lambda s, t, i: fda(w, today) if (w := _name_word(i.get("title"))) else None), force=force)
     r.run("trials", EVERY["trials"], lambda: per_symbol(
         lambda s, t, i: trials(w, today) if (w := _name_word(i.get("title"))) else None), force=force)
+    def _guidance(sym: str, info: dict) -> dict | None:
+        sec = ((r.state["sources"].get("sec") or {}).get("data") or {}).get(sym) or {}
+        earn = [f for f in sec.get("filings") or [] if f.get("form") == "8-K" and "2.02" in (f.get("items") or "")]
+        return guidance(info["cik"], earn[0]) if earn and info.get("cik") else None
+
+    r.run("guidance", EVERY["guidance"], lambda: per_symbol(lambda s, t, i: _guidance(s, i)), force=force)
     r.run("contracts", EVERY["contracts"], lambda: per_symbol(
         lambda s, t, i: contracts(w, today) if (w := _name_word(i.get("title"))) else None), force=force)
 
@@ -320,7 +393,8 @@ def collect(force: bool = False, today: date | None = None) -> dict:
                           "earnings": (src.get("earnings", {}).get("data") or {}).get(sym),
                           "fda": (src.get("fda", {}).get("data") or {}).get(sym),
                           "trials": (src.get("trials", {}).get("data") or {}).get(sym),
-                          "contracts": (src.get("contracts", {}).get("data") or {}).get(sym)}
+                          "contracts": (src.get("contracts", {}).get("data") or {}).get(sym),
+                          "guidance": (src.get("guidance", {}).get("data") or {}).get(sym)}
         by_symbol[sym]["signal"] = signal(by_symbol[sym], today)
     r.state["by_symbol"] = by_symbol
     r.state["authority"] = "none"
