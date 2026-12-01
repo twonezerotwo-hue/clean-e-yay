@@ -15,7 +15,7 @@ import urllib.request
 from collections.abc import Callable
 from datetime import UTC, datetime
 
-from packages.data.providers import coingecko_auth, quota
+from packages.data.providers import coingecko_auth, connector, quota
 from packages.data.providers.ohlcv import coingecko as cg_ohlcv
 from packages.data.registry import custom_assets
 from packages.discovery import sector_rotation
@@ -49,7 +49,7 @@ def _default_fetch_json(url: str) -> list | dict | None:
         return None  # CoinGecko günlük bütçesi doldu; keşif listesi önbellekten sürer
     req = urllib.request.Request(url, headers=coingecko_auth.headers())
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT_SEC) as resp:
+        with connector.urlopen(req, timeout=TIMEOUT_SEC) as resp:
             return json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         try:

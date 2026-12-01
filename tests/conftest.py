@@ -19,7 +19,8 @@ def _isolated_event_log(tmp_path, monkeypatch):
                        ("PUSH_SUBSCRIPTIONS_PATH", "push_subscriptions.json"), ("VAPID_KEY_PATH", "vapid.pem"),
                        ("MFA_PATH", "mfa.json"), ("SECRETS_VAULT_PATH", "secrets_vault.json"),
                        ("LIVE_REPLAY_PATH", "live_replay.json"),
-                       ("NEWS_AGENT_LABELS_PATH", "news_agent_labels.jsonl"), ("RISK_AUDIT_PATH", "risk_audit.json")):
+                       ("NEWS_AGENT_LABELS_PATH", "news_agent_labels.jsonl"), ("RISK_AUDIT_PATH", "risk_audit.json"),
+                       ("PROVIDER_CONNECTOR_PATH", "provider_connector.json")):
         monkeypatch.setenv(name, str(tmp_path / file))
     # Testler yeni kaynaklar için ağa çıkmaz (test modu açılmamış testlerde de); kendi
     # testleri sahte yanıtla izni açar.
@@ -27,7 +28,13 @@ def _isolated_event_log(tmp_path, monkeypatch):
 
     for mod in (sources_common, alt, reference, fundamentals):
         monkeypatch.setattr(mod, "network_allowed", lambda: False)
+    # Tek bağlayıcı (dp_connect): devre kesici durumu testler arasında taşınmaz.
+    from packages.data.providers import connector
+
+    monkeypatch.setenv("PROVIDER_RETRY_DELAY_SEC", "0")
+    connector.reset()
     yield
+    connector.reset()
     from packages.data import timeseries
 
     timeseries.close_all()

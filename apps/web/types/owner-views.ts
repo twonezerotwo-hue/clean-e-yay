@@ -172,6 +172,9 @@ export type ObservabilityView = {
   providers?: { count: number; ok: number; by_provider: Record<string, { status?: string; calls: number;
     fallbacks: number; success_share?: number | null; last_error?: string | null }> };
   quota?: Record<string, { count?: number; day?: string; denied?: number; per_day?: number }>;
+  connectors?: { open: string[]; hosts: Record<string, { calls: number; ok: number; failures: number; retries: number;
+    short_circuited: number; opened: number; state: "closed" | "open" | "half_open"; open_in?: string[];
+    last_error?: string | null; last_error_at?: string | null }> };
   streams?: Record<string, { connected?: boolean; messages?: number; reconnects?: number; last_error?: string | null }>;
   learning?: { status?: string; completed_at?: string; duration_ms?: number; errors?: number };
   cost?: { llm_tokens_today?: number; llm_daily_budget?: number; llm_budget_share?: number | null };

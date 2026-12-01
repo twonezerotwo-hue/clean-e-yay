@@ -16,6 +16,8 @@ import json
 import urllib.request
 from dataclasses import dataclass
 
+from packages.data.providers import connector
+
 FAPI = "https://fapi.binance.com"
 TIMEOUT_SEC = 6.0
 
@@ -38,7 +40,7 @@ class RawDerivatives:
 def _get_json(url: str):
     req = urllib.request.Request(url, headers={"User-Agent": "clean-e-yay/0.1"})
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT_SEC) as resp:
+        with connector.urlopen(req, timeout=TIMEOUT_SEC) as resp:
             return json.loads(resp.read().decode("utf-8"))
     # Geniş yakalama (news/rss konvansiyonu): herhangi bir hata → None → DEGRADED.
     # Snapshot build asla crash etmez; testlerde live network gerektirmez.

@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
+from packages.data.providers import connector
 from packages.ops.store import write_text_atomic
 
 _DEFAULT_PATH = "data/runtime/news_article_cache.json"
@@ -162,7 +163,7 @@ class _VisibleText(HTMLParser):
 
 def _default_fetch(url: str, timeout: float, max_bytes: int) -> bytes:
     request = urllib.request.Request(url, headers={"User-Agent": _USER_AGENT})
-    with urllib.request.urlopen(request, timeout=timeout) as response:
+    with connector.urlopen(request, timeout=timeout) as response:
         return response.read(max_bytes + 1)
 
 

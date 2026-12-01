@@ -25,6 +25,7 @@ from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from typing import Any
 
+from packages.data.providers import connector
 from packages.data.providers.news import classify
 from packages.data.types import NewsHeadline
 
@@ -62,7 +63,7 @@ def _default_fetch(key: str) -> list[dict[str, Any]]:
     q = urllib.parse.urlencode({"pageSize": PAGE_SIZE, "displayOutput": "headline", "token": key})
     req = urllib.request.Request(f"{URL}?{q}", headers={"accept": "application/json",
                                                          "User-Agent": "clean-e-yay/2.0 (paper-safe news reader)"})
-    with urllib.request.urlopen(req, timeout=TIMEOUT_SEC) as resp:
+    with connector.urlopen(req, timeout=TIMEOUT_SEC) as resp:
         data = json.loads(resp.read().decode("utf-8"))
     return data if isinstance(data, list) else []
 

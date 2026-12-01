@@ -130,7 +130,7 @@ def _cost() -> dict[str, Any]:
 
 
 def report(now: datetime | None = None) -> dict[str, Any]:
-    from packages.data.providers import quota
+    from packages.data.providers import connector, quota
     from packages.data.providers.ohlcv import kraken_ws
     from packages.ops import metrics
 
@@ -148,6 +148,7 @@ def report(now: datetime | None = None) -> dict[str, Any]:
                  "total_sec": (tick.get("stages_sec") or {}).get("total")},
         "providers": providers(),
         "quota": quota.usage(),
+        "connectors": {k: v for k, v in connector.status().items() if k != "quota"},
         "streams": {"kraken_ws": kraken_ws.status(), "binance_ws": _binance_status()},
         "cost": _cost(),
         "learning": {k: last_run.get(k) for k in ("status", "completed_at", "duration_ms")}
