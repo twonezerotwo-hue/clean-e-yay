@@ -888,6 +888,13 @@ async def run_once() -> None:
                 _bus.publish(kind, payload, key=f"{kind}:{payload.get('id')}")
         except Exception:
             log.debug("event bus publish failed", exc_info=True)
+        # dp_features: kararın kullandığı özellikler bar başına bir kez, sürümlü depoya.
+        try:
+            from packages.data import features as feature_store
+
+            feature_store.record(snap)
+        except Exception:
+            log.debug("feature store write failed", exc_info=True)
     except Exception as exc:  # tick loop'u öldürmez — FAILED heartbeat yaz, devam et
         # T3 — açık kalan defter transaction'ını yazmadan bırak (commit edildiyse
         # no-op); kilit sızıntısı API'nin owner mutasyonlarını süresiz bloklardı.

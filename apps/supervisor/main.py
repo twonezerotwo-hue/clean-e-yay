@@ -78,6 +78,16 @@ async def _tick_watchdog(stop: asyncio.Event, check_every: float = 60.0,
             return
 
 
+async def _crypto_stream(stop: asyncio.Event) -> None:
+    """src_crypto: Kraken WebSocket mum akışı (REST yalnız boşluk doldurur)."""
+    from packages.data.providers.ohlcv import kraken_ws
+
+    try:
+        await kraken_ws.run(stop)
+    except Exception:
+        _log.exception("kraken ws stream stopped")
+
+
 def _run_tick_once_blocking() -> None:
     """tick_worker.run_once'ı bu thread'in kendi event loop'unda koş."""
     from apps.tick_worker import main as tick
@@ -179,6 +189,7 @@ async def _serve() -> None:
             asyncio.create_task(_tick_loop(stop, tick_interval), name="tick_worker"),
             asyncio.create_task(_learning_loop(stop, interval), name="learning_loop"),
             asyncio.create_task(_tick_watchdog(stop), name="tick_watchdog"),
+            asyncio.create_task(_crypto_stream(stop), name="kraken_ws"),
         ]
         _log.info("agent ON — tick + learning workers running alongside API")
     else:

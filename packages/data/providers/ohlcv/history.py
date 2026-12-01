@@ -14,20 +14,19 @@ Sözleşme:
 - Yalnız KAPANMIŞ barlar arşivlenir (son bar oluşum hâlinde olabilir → hariç).
 - Fixture barlar arşive GİREMEZ (çağıran `is_fixture_mode` bekçisiyle sarar).
 - Çok-süreç dublikasyonu okumada çözülür: `load()` ts-bazlı tekilleştirir.
+- st_ts (1 Aralık 2026): depo artık zaman serisi deposu (packages/data/timeseries.py,
+  SQLite, nokta-zaman sorgulu). Eski JSONL dosyaları ilk okumada içe alınır; yeni
+  barlar yalnız depoya yazılır. Arayüz (append_new/load/merged) aynı.
 """
 from __future__ import annotations
 
-import json
-import os
+import sqlite3
 import threading
 from datetime import datetime
 from pathlib import Path
 
+from packages.data import timeseries
 from packages.data.types import OHLCVBar
-
-# Test izolasyonu / esneklik: dizin env ile taşınabilir.
-_DIR_ENV = "BAR_HISTORY_DIR"
-_DEFAULT_DIR = "data/runtime/bar_history"
 
 _LOCK = threading.Lock()
 # (symbol, tf) -> arşivdeki en yeni bar ts'i (süreç içi hızlı yol)
@@ -35,29 +34,12 @@ _LAST_TS: dict[tuple[str, str], datetime | None] = {}
 
 
 def _dir() -> Path:
-    return Path(os.environ.get(_DIR_ENV, _DEFAULT_DIR))
+    return timeseries.data_dir()
 
 
 def _path(symbol: str, timeframe: str) -> Path:
-    safe = "".join(ch for ch in symbol if ch.isalnum() or ch in "-_") or "UNKNOWN"
-    return _dir() / f"{safe}_{timeframe}.jsonl"
-
-
-def _tail_ts(path: Path) -> datetime | None:
-    """Dosyadaki son geçerli barın ts'i. Tek seferlik; sonrası _LAST_TS."""
-    try:
-        if not path.exists():
-            return None
-        last = ""
-        with path.open("r", encoding="utf-8") as fh:
-            for line in fh:
-                if line.strip():
-                    last = line
-        if not last:
-            return None
-        return OHLCVBar.model_validate(json.loads(last)).ts
-    except (OSError, json.JSONDecodeError, ValueError):
-        return None
+    """Eski JSONL arşiv dosyası (içe alma kaynağı)."""
+    return timeseries.jsonl_path(symbol, timeframe)
 
 
 def append_new(symbol: str, timeframe: str, bars: list[OHLCVBar]) -> int:
@@ -69,44 +51,53 @@ def append_new(symbol: str, timeframe: str, bars: list[OHLCVBar]) -> int:
     key = (symbol, timeframe)
     try:
         with _LOCK:
-            path = _path(symbol, timeframe)
             last = _LAST_TS.get(key)
             if last is None:
-                last = _tail_ts(path)
+                last = timeseries.last_ts(symbol, timeframe)
             fresh = [b for b in closed if last is None or b.ts > last]
             if not fresh:
                 _LAST_TS[key] = last
                 return 0
-            path.parent.mkdir(parents=True, exist_ok=True)
-            with path.open("a", encoding="utf-8") as fh:
-                for b in fresh:
-                    fh.write(json.dumps(b.model_dump(mode="json")) + "\n")
+            added = timeseries.put_bars(symbol, timeframe, fresh)
             _LAST_TS[key] = fresh[-1].ts
-            return len(fresh)
-    except (OSError, ValueError, TypeError):
+            return added
+    except (OSError, ValueError, TypeError, sqlite3.Error):
         return 0
 
 
-def load(symbol: str, timeframe: str) -> list[OHLCVBar]:
-    """Arşivlenmiş barlar (ts-tekil, sıralı). Bozuk satır atlanır; asla raise etmez."""
-    out: dict[datetime, OHLCVBar] = {}
+def put(symbol: str, timeframe: str, bars: list[OHLCVBar]) -> int:
+    """Geçmiş barları ekle (backfill); arşivde olan bar zamanı korunur. Asla raise etmez."""
     try:
-        path = _path(symbol, timeframe)
-        if not path.exists():
-            return []
-        with path.open("r", encoding="utf-8") as fh:
-            for line in fh:
-                line = line.strip()
-                if not line:
-                    continue
-                try:
-                    bar = OHLCVBar.model_validate(json.loads(line))
-                    out[bar.ts] = bar
-                except (json.JSONDecodeError, ValueError):
-                    continue
-    except OSError:
+        with _LOCK:
+            _LAST_TS.pop((symbol, timeframe), None)
+            return timeseries.put_bars(symbol, timeframe, bars)
+    except (OSError, ValueError, TypeError, sqlite3.Error):
+        return 0
+
+
+def load(symbol: str, timeframe: str, as_of: datetime | None = None) -> list[OHLCVBar]:
+    """Arşivlenmiş barlar (ts-tekil, sıralı); ``as_of`` verilirse yalnız o an bilinenler.
+    Asla raise etmez."""
+    try:
+        return timeseries.get_bars(symbol, timeframe, as_of=as_of)
+    except (OSError, ValueError, TypeError, sqlite3.Error):
         return []
-    return [out[k] for k in sorted(out)]
+
+
+def last_ts(symbol: str, timeframe: str) -> datetime | None:
+    """Arşivdeki en yeni bar zamanı; yoksa None. Asla raise etmez."""
+    try:
+        return timeseries.last_ts(symbol, timeframe)
+    except (OSError, ValueError, TypeError, sqlite3.Error):
+        return None
+
+
+def signature(symbol: str, timeframe: str) -> tuple | None:
+    """Seri değişince değişen ucuz imza (önbellek anahtarı için). Asla raise etmez."""
+    try:
+        return timeseries.signature(symbol, timeframe)
+    except (OSError, ValueError, TypeError, sqlite3.Error):
+        return None
 
 
 def merged(archive: list[OHLCVBar], live: list[OHLCVBar]) -> list[OHLCVBar]:
@@ -119,4 +110,4 @@ def merged(archive: list[OHLCVBar], live: list[OHLCVBar]) -> list[OHLCVBar]:
     return [by_ts[k] for k in sorted(by_ts)]
 
 
-__all__ = ["append_new", "load", "merged"]
+__all__ = ["append_new", "last_ts", "load", "merged", "put", "signature"]

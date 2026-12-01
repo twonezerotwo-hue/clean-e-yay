@@ -30,6 +30,33 @@ def get_external_evidence() -> dict:
     }
 
 
+@router.get("/data/features/{symbol}")
+def get_features(symbol: str, timeframe: str = "1d", as_of: str | None = None, limit: int = 50) -> dict:
+    """Özellik deposu (dp_features) + zaman serisi deposu (st_ts): kararın kullandığı
+    özelliklerin bar başına geçmişi; ``as_of`` (ISO) o an hesaplanmış olanlarla sınırlar."""
+    from datetime import datetime
+
+    from fastapi import HTTPException
+
+    from packages.data import features, timeseries
+
+    at = None
+    if as_of:
+        try:
+            at = datetime.fromisoformat(as_of)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail="as_of ISO tarih olmalı") from exc
+    sym = symbol.strip().upper()
+    return {
+        "symbol": sym,
+        "timeframe": timeframe,
+        "version": features.version(),
+        "as_of": at.isoformat() if at else None,
+        "rows": timeseries.get_features(sym, timeframe, as_of=at, limit=max(1, min(limit, 500))),
+        "store": timeseries.stats(),
+    }
+
+
 @router.get("/data/snapshot")
 def get_snapshot() -> dict:
     snap = get_cached_snapshot()

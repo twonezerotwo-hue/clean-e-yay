@@ -17,13 +17,10 @@ beklenen kapanıştan eskiyse aynı yolla günceller (yalnız kapanmış barlar 
 """
 from __future__ import annotations
 
-import json
 import logging
 import os
 import time
 from datetime import UTC, date, datetime, timedelta
-
-from packages.ops.store import write_text_atomic
 
 _log = logging.getLogger("learning.macro_backfill")
 
@@ -76,7 +73,7 @@ def _is_stale(symbol: str, today: date) -> bool:
 
     if symbol != "CPI" and symbol not in ARCHIVE_ONLY_DAILY:
         return False
-    last = history._tail_ts(history._path(symbol, "1d"))
+    last = history.last_ts(symbol, "1d")
     if last is None:
         return False
     if symbol == "CPI":
@@ -108,8 +105,7 @@ def _write_merged(symbol: str, fetched: list) -> dict:
     merged = history.merged(closed, existing)
     if not merged:
         return {"symbol": symbol, "status": "FETCH_EMPTY"}
-    path = history._path(symbol, "1d")
-    write_text_atomic(path, "".join(json.dumps(b.model_dump(mode="json")) + "\n" for b in merged))
+    history.put(symbol, "1d", closed)  # arşivde olan bar korunur (st_ts)
     yrs = (merged[-1].ts - merged[0].ts).days / 365.0
     return {
         "symbol": symbol, "status": "OK", "before": len(existing),

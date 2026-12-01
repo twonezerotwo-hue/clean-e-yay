@@ -44,6 +44,11 @@ retention:
     keep: 32 MiB + 1 rotated generation
     env: null
     code_default: 33554432
+  timeseries_store:
+    what: Zaman serisi deposu — bar arşivi ve karar özellikleri (SQLite, nokta-zaman)
+    keep: forever
+    env: BAR_HISTORY_DIR
+    code_default: null
   event_log:
     what: Olay yolu günlüğü (karar, bildirim, pozisyon olayları)
     keep: 8 MiB + 1 rotated generation
