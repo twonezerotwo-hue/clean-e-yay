@@ -566,6 +566,45 @@ paths:
               schema:
                 $ref: "#/components/schemas/DecisionMatrix"
 
+  /api/v1/data/alt:
+    get:
+      operationId: getDataAlt
+      summary: Duyarlılık ve zincir verisi — stablecoin arzı, BTC işlem/hash, mempool, Korku/Açgözlülük (kanıt, read-only)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+
+  /api/v1/data/reference:
+    get:
+      operationId: getDataReference
+      summary: Vadeli son işlem günleri, ABD/İngiltere tatilleri, temettü ve bölünmeler (read-only)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+
+  /api/v1/data/fundamentals:
+    get:
+      operationId: getDataFundamentals
+      summary: Şirket verisi — SEC dosyaları, bilanço sürprizi, FDA, klinik çalışma, sözleşme ve yetkisiz temel yön kanıtı (read-only)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+
   /api/v1/data/features/{symbol}:
     get:
       operationId: getDataFeatures

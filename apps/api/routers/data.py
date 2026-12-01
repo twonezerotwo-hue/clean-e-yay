@@ -16,6 +16,33 @@ from packages.paper import state as paper_state
 router = APIRouter(tags=["data"])
 
 
+@router.get("/data/alt")
+def get_alt_data() -> dict:
+    """Duyarlılık ve zincir verisi (src_alt): stablecoin arzı, BTC zincir etkinliği,
+    mempool, Korku/Açgözlülük — kanıt, karara girmez."""
+    from packages.data.providers import alt
+
+    return alt.report()
+
+
+@router.get("/data/reference")
+def get_reference_data() -> dict:
+    """Borsa takvimleri ve kurumsal işlemler (src_ref): vadeli son işlem günleri, ABD/İngiltere
+    tatilleri, hisse/ETF temettü ve bölünmeleri."""
+    from packages.data.providers import reference
+
+    return reference.report()
+
+
+@router.get("/data/fundamentals")
+def get_fundamentals() -> dict:
+    """Şirket ve sektör verisi (src_fund + dp_fund + kh_fund): SEC dosyaları, bilanço
+    sürprizi, FDA, klinik çalışma, federal sözleşme ve yetkisiz temel yön kanıtı."""
+    from packages.data.providers import fundamentals
+
+    return fundamentals.report()
+
+
 @router.get("/data/features/{symbol}")
 def get_features(symbol: str, timeframe: str = "1d", as_of: str | None = None, limit: int = 50) -> dict:
     """Özellik deposu (dp_features) + zaman serisi deposu (st_ts): kararın kullandığı

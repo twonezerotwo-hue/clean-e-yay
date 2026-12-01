@@ -175,6 +175,22 @@ export const useChampionReplay = () => {
   return useQuery({ queryKey: qk.championReplay, queryFn: api.championReplay, staleTime: 120_000, ...policy });
 };
 
+// Dış veri kaynakları — saatlik/günlük yenilenir; panel 10 dakikada bir okur.
+export const useAltData = () => {
+  const policy = usePanelQueryPolicy(600_000);
+  return useQuery({ queryKey: qk.altData, queryFn: api.altData, staleTime: 300_000, ...policy });
+};
+
+export const useReferenceData = () => {
+  const policy = usePanelQueryPolicy(600_000);
+  return useQuery({ queryKey: qk.referenceData, queryFn: api.referenceData, staleTime: 300_000, ...policy });
+};
+
+export const useFundamentals = () => {
+  const policy = usePanelQueryPolicy(600_000);
+  return useQuery({ queryKey: qk.fundamentals, queryFn: api.fundamentals, staleTime: 300_000, ...policy });
+};
+
 export const useUpdatePaperPositionRiskPlan = () => {
   const queryClient = useQueryClient();
   return useMutation({

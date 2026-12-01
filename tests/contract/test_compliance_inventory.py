@@ -32,6 +32,9 @@ def test_retention_defaults_match_code(monkeypatch):
     from packages.events import log as event_log
 
     assert ret["event_log"]["code_default"] == event_log.MAX_BYTES
+    from packages.data.providers import fundamentals
+
+    assert ret["fund_events"]["code_default"] == fundamentals.EVENTS_MAX_BYTES
     for row in ret.values():
         assert row["env"] is None or row["env"] in REGISTRY
 

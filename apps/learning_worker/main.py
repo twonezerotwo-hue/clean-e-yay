@@ -219,6 +219,18 @@ def run_once() -> dict:
     except Exception as exc:  # defensive
         errors.append(_err("macro_backfill", exc))
 
+    # Yeni veri kaynakları (src_alt, src_ref, src_fund; 1 Aralık 2026): duyarlılık ve
+    # zincir verisi, vade takvimi ve kurumsal işlemler, şirket verisi. Her kaynak kendi
+    # aralığıyla yenilenir; karara girmez, kanıt ve ekran içindir.
+    laps.append(("data_sources", time.monotonic()))
+    for _name in ("alt", "reference", "fundamentals"):
+        try:
+            import importlib as _il
+
+            _il.import_module(f"packages.data.providers.{_name}").collect()
+        except Exception as exc:  # defensive — tek kaynak worker'ı durdurmaz
+            errors.append(_err(f"data_sources.{_name}", exc))
+
     # Piyasa şoku bildirimi (salt gözlem, 13 Kasım 2026 owner onayı): son tamamlanmış
     # 1h barlarda oynaklığa göre sert hareket varsa owner'a "ne oluyor, kimi etkiler,
     # sistem ne görüyor" özeti. Karara, kapılara ve pozisyonlara dokunmaz.
