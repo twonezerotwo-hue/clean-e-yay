@@ -168,7 +168,8 @@ export type FundamentalsView = { generated_at?: string; authority?: string; by_s
 
 export type ObservabilityView = {
   generated_at?: string;
-  tick?: { status?: string; samples?: number; total_sec?: Record<string, number> | null };
+  tick?: { status?: string; samples?: number; total_sec?: Record<string, number> | null;
+    trigger?: { day?: string; counts?: Record<string, number>; last_reason?: string; last_at?: string } };
   providers?: { count: number; ok: number; by_provider: Record<string, { status?: string; calls: number;
     fallbacks: number; success_share?: number | null; last_error?: string | null }> };
   quota?: Record<string, { count?: number; day?: string; denied?: number; per_day?: number }>;

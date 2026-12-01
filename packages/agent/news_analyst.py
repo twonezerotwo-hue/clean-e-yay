@@ -125,7 +125,29 @@ def run(client: Any = None, limit: int = PER_RUN) -> dict[str, Any]:
         p.parent.mkdir(parents=True, exist_ok=True)
         old = p.read_text(encoding="utf-8") if p.exists() else ""
         write_text_atomic(p, old + "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
+        _announce(rows)
     return {"status": "OK", "articles": written, "labels": labels, "dropped": dropped}
+
+
+STRONG = 0.6
+
+
+def _announce(rows: list[dict]) -> None:
+    """Güçlü yönlü etiket olay günlüğüne (kh_trigger: tick erken koşar). Makale başına bir kez."""
+    try:
+        from packages.events import log as event_log
+    except Exception:
+        return
+    for r in rows:
+        strong = [lab for lab in r.get("labels") or []
+                  if lab.get("direction") != "neutral" and float(lab.get("strength") or 0) >= STRONG]
+        if strong:
+            try:
+                event_log.append("news.labeled", {"title": str(r.get("title") or "")[:160],
+                                                  "symbols": sorted({lab["symbol"] for lab in strong})},
+                                 key=f"news.labeled:{r.get('key')}")
+            except Exception:
+                pass
 
 
 def report(last: int = 50) -> dict[str, Any]:

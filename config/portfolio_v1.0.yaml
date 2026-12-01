@@ -1,0 +1,29 @@
+# Portföy yöneticisi (kh_portfolio) ve EV maliyet ekleri (kh_ev) — owner onayı:
+# 1 Aralık 2026 "hedef mimarinin geri kalan her işini hallet bitir". YALNIZ KISITLAYICI.
+#
+# Tema bütçesi: aynı temada aynı yönde en çok `max_same_direction` açık pozisyon.
+# Kanıt (decision_log 21 Haziran–30 Kasım, keşif hariç 371 işlem): temada aynı yönde
+# zaten 2 pozisyon açıkken açılan 56 işlem ortalama −12,5 $ (toplam −702 $); diğerleri
+# +1,1 $. İki yarıda da aynı: ilk yarı −11,8 $ (43), ikinci yarı −14,9 $ (13).
+# Listede olmayan sembolün teması varlık sınıfıdır (config/assets.yaml), o da yoksa kendisi.
+version: "1.0"
+approved_at: "2026-12-01"
+themes:
+  crypto: [BTCUSD, ETHUSD, DODO, SKYAI, SOLUSD]
+  precious_metals: [XAUUSD, XAGUSD]
+  energy: [BRENT, WTI, XLE]
+  us_equity: [XLK, XLV, XLP, XLF, XLI, XLY, XLB, XLC, XLU, XLRE, IYT, SP500, NVDA, GOOGL, CLNN, TEM, SPCX]
+max_same_direction: 2
+
+# EV maliyet ekleri (gidiş-dönüş maliyetine eklenir; maliyet yalnız artar):
+# - funding: kripto sürekli vadelide pozisyon funding ÖDÜYORSA (long + pozitif oran, short +
+#   negatif oran) |oran| × beklenen tutma / 8 saat. Alıyorsa indirim YOK (kısıtlayıcı).
+#   Beklenen tutma = 1 Ekim–30 Kasım ortalaması (decision_log).
+# - impact: karekök kuralı, oynaklık × √(en büyük boyut / 20 günlük ortalama işlem hacmi).
+#   Hacmi kontrat adedi olan vadeli kaynaklı sembollerde (çarpan bilinmiyor) hesaplanmaz.
+# - taşıma (carry): vadeli eğri verisi yok (EIA 2024'te kesildi) → eklenmedi.
+costs:
+  expected_hold_h: {"15m": 3.3, "1h": 21.9, "4h": 30.9, "1d": 36.6}
+  funding_interval_h: 8
+  impact_coefficient: 1.0
+  impact_skip: [XAUUSD, XAGUSD, BRENT, WTI, COPPER]
