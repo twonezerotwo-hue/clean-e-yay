@@ -26,6 +26,7 @@ import logging
 import os
 import sys
 import time
+from datetime import UTC, datetime, timedelta
 
 _log = logging.getLogger("apps.supervisor")
 
@@ -121,12 +122,18 @@ async def _tick_loop(stop: asyncio.Event, interval: int, min_rest: float = 10.0)
     en az 10 sn → ~34 sn tick ile kararlar ~44 sn'de bir).
     """
     from apps.tick_worker import main as tick
+    from packages.ops import tick_trigger
 
     _log.info("tick loop started, interval=%ds min_rest=%.0fs", interval, min_rest)
     locked = False
+    # kh_trigger + dp_snapshot: tur bar kapanışında, makro açıklamada ya da olay günlüğündeki
+    # güçlü haber etiketinde erken koşar; döngü aralığı toplu tarama, min_rest korunur.
+    watch = tick_trigger.EventWatch()
+    reason = "start"
     try:
         while not stop.is_set():
             cycle_start = time.monotonic()
+            tick_trigger.record(reason)
             if not locked:
                 try:
                     tick._acquire_single_instance()
@@ -143,13 +150,13 @@ async def _tick_loop(stop: asyncio.Event, interval: int, min_rest: float = 10.0)
                     _log.exception("tick run_once failed")
                 finally:
                     _TICK_INFLIGHT["since"] = None
-            # Döngü aralığı: iş süresini beklemeden düşerek hedefe hizala; ama en az
-            # min_rest dinlen (uzun tick'ler arka arkaya koşmasın).
+            # Döngü aralığı (toplu tarama): döngü başı + interval, ama en az min_rest dinlen
+            # (uzun tick'ler arka arkaya koşmasın); olay/bar/açıklama daha erken uyandırabilir.
             remaining = _rest_seconds(interval, time.monotonic() - cycle_start, min_rest)
-            try:
-                await asyncio.wait_for(stop.wait(), timeout=remaining)
-            except TimeoutError:
-                pass
+            now_wall = datetime.now(UTC)
+            reason = await tick_trigger.wait_next(
+                stop, watch, last_end=now_wall, interval_sec=interval,
+                sweep_at=now_wall + timedelta(seconds=remaining), min_gap=min_rest)
     finally:
         if locked:
             tick._release_single_instance()

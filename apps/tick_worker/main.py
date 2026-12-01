@@ -881,24 +881,7 @@ async def run() -> None:
             await run_once()
         except Exception as exc:
             log.exception("tick failed: %s", exc)
-        last_end = datetime.now(UTC)
-        wake_at, reason = tick_trigger.plan(last_end, INTERVAL)
-        pending: str | None = None
-        while not _STOP.is_set():
-            events = watch.poll()
-            if events:
-                pending = f"event:{events[-1].get('type')}"
-            now = datetime.now(UTC)
-            if pending and (now - last_end).total_seconds() >= tick_trigger.MIN_GAP_SEC:
-                reason = pending
-                break
-            if now >= wake_at:
-                break
-            wait = min(tick_trigger.POLL_SEC, max(0.05, (wake_at - now).total_seconds()))
-            try:
-                await asyncio.wait_for(_STOP.wait(), timeout=wait)
-            except TimeoutError:
-                pass
+        reason = await tick_trigger.wait_next(_STOP, watch, last_end=datetime.now(UTC), interval_sec=INTERVAL)
     log.info("tick_worker stopped")
 
 

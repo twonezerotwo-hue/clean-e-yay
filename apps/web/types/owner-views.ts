@@ -162,6 +162,7 @@ export type FundamentalsRow = {
   trials?: { by_status?: Record<string, number> } | null;
   contracts?: { awards?: number; total_usd?: number; capped?: boolean } | null;
   signal?: FundSignal | null;
+  summaries?: { type?: string; filed?: string; summary: string }[];
 };
 
 export type FundamentalsView = { generated_at?: string; authority?: string; by_symbol?: Record<string, FundamentalsRow> };

@@ -65,19 +65,45 @@ def next_release(now: datetime, horizon_h: float = 2.0) -> tuple[datetime, str] 
     return best
 
 
-def plan(last_end: datetime, interval_sec: float, now: datetime | None = None) -> tuple[datetime, str]:
-    """Bir sonraki tur anı ve nedeni (olay günlüğü hariç; o ayrıca yoklanır)."""
+def plan(last_end: datetime, interval_sec: float, now: datetime | None = None, *,
+         sweep_at: datetime | None = None, min_gap: float = MIN_GAP_SEC) -> tuple[datetime, str]:
+    """Bir sonraki tur anı ve nedeni (olay günlüğü hariç; o ayrıca yoklanır). ``sweep_at``
+    verilmezse son turdan ``interval_sec`` sonra; tur bitişinden en az ``min_gap`` sonra."""
     now = now or datetime.now(UTC)
-    sweep = last_end + timedelta(seconds=interval_sec)
+    sweep = sweep_at or last_end + timedelta(seconds=interval_sec)
     cands: list[tuple[datetime, str]] = [(sweep, "sweep")]
     bar, tf = next_bar_close(now)
     cands.append((bar + timedelta(seconds=SETTLE_SEC), f"bar_close:{tf}"))
     rel = next_release(now)
     if rel is not None:
         cands.append((rel[0] + timedelta(seconds=RELEASE_SETTLE_SEC), f"release:{rel[1]}"))
-    floor = last_end + timedelta(seconds=MIN_GAP_SEC)
+    floor = last_end + timedelta(seconds=min_gap)
     at, reason = min(cands, key=lambda c: c[0])
     return max(at, floor), reason
+
+
+async def wait_next(stop: Any, watch: EventWatch, *, last_end: datetime, interval_sec: float,
+                    sweep_at: datetime | None = None, min_gap: float = MIN_GAP_SEC) -> str:
+    """Bir sonraki tura kadar bekle (stop olursa hemen döner); turu başlatan nedeni döndür.
+    Hem supervisor hem tek başına tick_worker bunu kullanır (tek tetik mantığı)."""
+    import asyncio
+
+    wake_at, reason = plan(last_end, interval_sec, sweep_at=sweep_at, min_gap=min_gap)
+    pending: str | None = None
+    while not stop.is_set():
+        events = watch.poll()
+        if events:
+            pending = f"event:{events[-1].get('type')}"
+        now = datetime.now(UTC)
+        if pending and (now - last_end).total_seconds() >= min_gap:
+            return pending
+        if now >= wake_at:
+            return reason
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=min(POLL_SEC, max(0.05, (wake_at - now).total_seconds())))
+        except TimeoutError:
+            pass
+    return "stop"
 
 
 class EventWatch:
@@ -150,4 +176,4 @@ def status() -> dict[str, Any]:
         return {}
 
 
-__all__ = ["EventWatch", "next_bar_close", "next_release", "plan", "record", "request", "status"]
+__all__ = ["EventWatch", "next_bar_close", "next_release", "plan", "record", "request", "status", "wait_next"]

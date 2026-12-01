@@ -403,7 +403,18 @@ def collect(force: bool = False, today: date | None = None) -> dict:
 
 
 def report() -> dict:
-    return load(path())
+    """Son toplama + dosya özetleri (kh_fund; özetteki sayılar kaynaktan doğrulanır)."""
+    rep = load(path())
+    try:
+        from packages.agent import filing_analyst
+
+        summaries = filing_analyst.by_symbol()
+    except Exception:
+        summaries = {}
+    for sym, rows in summaries.items():
+        if isinstance(rep.get("by_symbol"), dict) and sym in rep["by_symbol"]:
+            rep["by_symbol"][sym] = {**rep["by_symbol"][sym], "summaries": rows}
+    return rep
 
 
 __all__ = ["collect", "earnings", "record_events", "report", "sector_etf", "signal", "stocks"]
