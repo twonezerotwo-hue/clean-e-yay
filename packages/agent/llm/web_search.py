@@ -14,6 +14,7 @@ import urllib.request
 from dataclasses import dataclass
 from typing import Any
 
+from packages.data.providers import connector
 from packages.ops.env import load_repo_dotenv
 
 TAVILY_SEARCH_URL = "https://api.tavily.com/search"
@@ -130,7 +131,7 @@ def search(
         method="POST",
     )
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT_SEC) as resp:
+        with connector.urlopen(req, timeout=TIMEOUT_SEC) as resp:
             data = json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         return WebSearchResult(q, "tavily", None, [], error=f"http_{exc.code}")

@@ -19,6 +19,7 @@ import urllib.parse
 import urllib.request
 from datetime import UTC, datetime
 
+from packages.data.providers import connector
 from packages.data.registry import custom_assets
 from packages.data.types import OHLCVBar, Timeframe
 
@@ -71,7 +72,7 @@ def _fetch(pair: str, timeframe: Timeframe) -> list:
         f"{ENDPOINT}?{query}",
         headers={"User-Agent": "EYAY-OHLCV/1.0", "Accept": "application/json"},
     )
-    with urllib.request.urlopen(request, timeout=8) as response:
+    with connector.urlopen(request, timeout=8) as response:
         return json.load(response)
 
 

@@ -13,7 +13,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from packages.data.providers import quota
+from packages.data.providers import connector, quota
 from packages.data.types import PriceQuote, utcnow
 
 API = "https://api.twelvedata.com/price"
@@ -49,7 +49,7 @@ def _fetch(symbol: str, td_symbol: str, api_key: str) -> PriceQuote | None:
         f"{API}?{qs}", headers={"User-Agent": "clean-e-yay/0.1"}
     )
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT_SEC) as resp:
+        with connector.urlopen(req, timeout=TIMEOUT_SEC) as resp:
             data = json.loads(resp.read().decode("utf-8"))
     except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError):
         return None

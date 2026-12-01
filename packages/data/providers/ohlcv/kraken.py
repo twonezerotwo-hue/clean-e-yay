@@ -13,6 +13,7 @@ import urllib.parse
 import urllib.request
 from datetime import UTC, datetime
 
+from packages.data.providers import connector
 from packages.data.types import OHLCVBar, Timeframe
 
 ENDPOINT = "https://api.kraken.com/0/public/OHLC"
@@ -53,7 +54,7 @@ def _fetch(symbol: str, timeframe: Timeframe) -> dict:
         },
     )
 
-    with urllib.request.urlopen(request, timeout=8) as response:
+    with connector.urlopen(request, timeout=8) as response:
         return json.load(response)
 
 

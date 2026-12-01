@@ -18,6 +18,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from packages.data.providers import connector
 from packages.ops.store import write_text_atomic
 
 UA = "E-yAy research client (paper trading, read-only)"
@@ -39,7 +40,7 @@ def get_json(url: str, *, headers: dict[str, str] | None = None, data: bytes | N
         hdrs.setdefault("Content-Type", "application/json")
     try:
         req = urllib.request.Request(url, headers=hdrs, data=data)
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with connector.urlopen(req, timeout=timeout) as resp:
             return json.load(resp)
     except (urllib.error.URLError, TimeoutError, OSError, ValueError):
         return None
@@ -53,7 +54,7 @@ def get_text(url: str, *, headers: dict[str, str] | None = None, timeout: float 
         return None
     try:
         req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "text/html,*/*", **(headers or {})})
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with connector.urlopen(req, timeout=timeout) as resp:
             return resp.read(max_bytes).decode("utf-8", "replace")
     except (urllib.error.URLError, TimeoutError, OSError, ValueError):
         return None

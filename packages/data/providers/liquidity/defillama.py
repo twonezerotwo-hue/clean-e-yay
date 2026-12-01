@@ -13,6 +13,8 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass
 
+from packages.data.providers import connector
+
 API_CHAINS = "https://api.llama.fi/v2/chains"
 API_PROTOCOL = "https://api.llama.fi/protocol"
 API_HISTORICAL_CHAIN_TVL = "https://api.llama.fi/v2/historicalChainTvl"
@@ -36,7 +38,7 @@ class ProtocolTvl:
 def _get_json(url: str) -> dict | list | None:
     req = urllib.request.Request(url, headers={"User-Agent": "clean-e-yay/0.1"})
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT_SEC) as resp:
+        with connector.urlopen(req, timeout=TIMEOUT_SEC) as resp:
             return json.loads(resp.read().decode("utf-8"))
     except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError):
         return None

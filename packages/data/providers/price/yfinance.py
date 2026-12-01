@@ -9,6 +9,7 @@ import json
 import urllib.error
 import urllib.request
 
+from packages.data.providers import connector
 from packages.data.providers.ohlcv import yfinance as ohlcv_yfinance
 from packages.data.registry import custom_assets
 from packages.data.types import PriceQuote, utcnow
@@ -33,7 +34,7 @@ def get_quote(symbol: str) -> PriceQuote | None:
         headers={"User-Agent": "Mozilla/5.0 clean-e-yay/0.1"},
     )
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT_SEC) as resp:
+        with connector.urlopen(req, timeout=TIMEOUT_SEC) as resp:
             data = json.loads(resp.read().decode("utf-8"))
     except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError):
         return None

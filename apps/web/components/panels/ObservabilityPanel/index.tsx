@@ -53,6 +53,10 @@ export function ObservabilityPanel() {
   const quota = Object.entries(data.quota ?? {}).filter(([, q]) => (q.count ?? 0) > 0);
   const alerts = Object.entries(data.alerts?.by_key ?? {});
   const ws = data.streams?.kraken_ws;
+  // Tek bağlayıcı (dp_connect): açık devreler önce, sonra en çok hata alan hostlar.
+  const hosts = Object.entries(data.connectors?.hosts ?? {})
+    .filter(([, h]) => h.state !== "closed" || h.failures > 0 || h.retries > 0)
+    .sort(([, a], [, b]) => Number(b.state === "open") - Number(a.state === "open") || b.failures - a.failures);
 
   return (
     <PanelFrame id="observability">
@@ -113,6 +117,23 @@ export function ObservabilityPanel() {
               </li>
             ))}
           </ul>
+        </Box>
+      </div>
+      <div className="mt-2">
+        <Box title={`Bağlayıcı · devre kesici · ${data.connectors?.open.length ?? 0} açık`}>
+          {hosts.length === 0 ? (
+            <div className="text-[11px] text-white/45">Bütün hostlar sağlıklı (hata ya da yeniden deneme yok).</div>
+          ) : (
+            <ul className="max-h-40 space-y-0.5 overflow-y-auto pr-1 [scrollbar-width:thin] md:columns-2">
+              {hosts.map(([host, h]) => (
+                <li key={host} title={h.last_error ? `${h.last_error} · ${h.last_error_at ?? ""}` : undefined}>
+                  <Row label={host}
+                       value={`${h.state === "open" ? "AÇIK" : h.state === "half_open" ? "deneme" : "kapalı"} · hata ${h.failures}/${h.calls} · tekrar ${h.retries} · atlandı ${h.short_circuited}`}
+                       tone={h.state === "open" ? "text-amber-200" : "text-white/70"} />
+                </li>
+              ))}
+            </ul>
+          )}
         </Box>
       </div>
     </PanelFrame>

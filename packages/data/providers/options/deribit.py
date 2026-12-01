@@ -17,6 +17,8 @@ import urllib.request
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
+from packages.data.providers import connector
+
 DERIBIT = "https://www.deribit.com/api/v2"
 TIMEOUT_SEC = 8.0
 
@@ -48,7 +50,7 @@ class RawOptionsChain:
 def _get_json(url: str):
     req = urllib.request.Request(url, headers={"User-Agent": "clean-e-yay/0.1"})
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT_SEC) as resp:
+        with connector.urlopen(req, timeout=TIMEOUT_SEC) as resp:
             return json.loads(resp.read().decode("utf-8"))
     # Geniş yakalama (provider konvansiyonu): herhangi bir hata → None → DEGRADED.
     # Snapshot build asla crash etmez; testlerde live network gerektirmez.

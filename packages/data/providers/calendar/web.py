@@ -24,6 +24,7 @@ import urllib.request
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from packages.data.providers import connector
 from packages.data.types import Catalyst, utcnow
 from packages.ops.store import write_text_atomic
 
@@ -164,7 +165,7 @@ def _load() -> dict:
 
 def _fetch() -> list:
     request = urllib.request.Request(ENDPOINT, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
-    with urllib.request.urlopen(request, timeout=TIMEOUT_SEC) as response:
+    with connector.urlopen(request, timeout=TIMEOUT_SEC) as response:
         return json.loads(response.read(2_000_000).decode("utf-8", "replace"))
 
 

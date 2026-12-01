@@ -28,7 +28,7 @@ import urllib.request
 from datetime import UTC, datetime
 from pathlib import Path
 
-from packages.data.providers import coingecko_auth, quota
+from packages.data.providers import coingecko_auth, connector, quota
 from packages.data.registry import custom_assets
 from packages.data.types import PriceQuote
 from packages.ops.store import write_text_atomic
@@ -163,7 +163,7 @@ def _fetch_many(ids: dict[str, str]) -> dict[str, PriceQuote]:
 def _request_json(url: str, *, retry_keyless: bool = True) -> dict | None:
     req = urllib.request.Request(url, headers=coingecko_auth.headers())
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT_SEC) as resp:
+        with connector.urlopen(req, timeout=TIMEOUT_SEC) as resp:
             return json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         try:

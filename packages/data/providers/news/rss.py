@@ -16,6 +16,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Final
 
+from packages.data.providers import connector
 from packages.data.providers.news import classify
 from packages.data.types import NewsHeadline
 
@@ -184,7 +185,7 @@ def default_fetch(url: str) -> str:
         url,
         headers={"User-Agent": "clean-e-yay/2.0 (paper-safe news reader)"},
     )
-    with urllib.request.urlopen(req, timeout=TIMEOUT_SEC) as resp:
+    with connector.urlopen(req, timeout=TIMEOUT_SEC) as resp:
         return resp.read().decode("utf-8", errors="replace")
 
 

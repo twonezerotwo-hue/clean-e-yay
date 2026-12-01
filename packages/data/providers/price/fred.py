@@ -18,6 +18,7 @@ import urllib.error
 import urllib.request
 from datetime import UTC, datetime
 
+from packages.data.providers import connector
 from packages.data.types import OHLCVBar, PriceQuote, utcnow
 
 API = "https://api.stlouisfed.org/fred/series/observations"
@@ -58,7 +59,7 @@ def _fetch(symbol: str, series_id: str, api_key: str) -> PriceQuote | None:
     )
     req = urllib.request.Request(url, headers={"User-Agent": "clean-e-yay/0.1"})
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT_SEC) as resp:
+        with connector.urlopen(req, timeout=TIMEOUT_SEC) as resp:
             data = json.loads(resp.read().decode("utf-8"))
     except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError):
         return None
@@ -114,7 +115,7 @@ def _fetch_history(
         q += f"&observation_start={start}"
     req = urllib.request.Request(q, headers={"User-Agent": "clean-e-yay/0.1"})
     try:
-        with urllib.request.urlopen(req, timeout=HISTORY_TIMEOUT_SEC) as resp:
+        with connector.urlopen(req, timeout=HISTORY_TIMEOUT_SEC) as resp:
             data = json.loads(resp.read().decode("utf-8"))
     except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError):
         return []

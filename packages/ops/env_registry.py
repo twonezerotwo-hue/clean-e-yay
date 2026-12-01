@@ -184,6 +184,8 @@ REGISTRY: dict[str, str] = {
     "PAPER_STATE_PATH": "path",
     "PRICE_CACHE_DIR": "path",
     "PROVIDER_QUOTA_PATH": "path",
+    "PROVIDER_CONNECTOR_PATH": "path",
+    "PROVIDER_RETRY_DELAY_SEC": "provider",
     "BACKUP_DIR": "path",
     "BACKUP_STATUS_PATH": "path",
     "BACKUP_RETENTION_DAYS": "behavior",
