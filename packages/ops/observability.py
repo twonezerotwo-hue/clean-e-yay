@@ -155,7 +155,18 @@ def report(now: datetime | None = None) -> dict[str, Any]:
                     | {"errors": len(last_run.get("errors") or [])},
         "alerts": alert_accuracy(now),
         "releases": release_capture(now),
+        "agents": _agents(),
     }
+
+
+def _agents() -> dict[str, Any]:
+    """Ajan orkestratörü (ag_orch) + grafik ajanı/incelemesi (ag_chart, kh_chart)."""
+    try:
+        from packages.agent import chart_agent, orchestrator
+
+        return {**orchestrator.status(), "chart": chart_agent.report()}
+    except Exception:
+        return {}
 
 
 __all__ = ["alert_accuracy", "history_path", "providers", "release_capture", "report"]

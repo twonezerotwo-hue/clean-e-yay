@@ -183,6 +183,18 @@ export type ObservabilityView = {
       flapping_share?: number | null }> };
   releases?: { window_days: number; released: number; captured: number; capture_share?: number | null;
     median_detection_min?: number | null };
+  // Ajan orkestratörü (ag_orch) + grafik ajanı / incelemesi (ag_chart, kh_chart).
+  agents?: {
+    vision_model?: string;
+    agents?: Record<string, { task?: string; privacy?: string; daily_calls?: number; calls_today: number;
+      outcomes: Record<string, number>; avg_latency_ms?: number | null; last_model?: string | null;
+      last_at?: string | null }>;
+    chart?: { status: string; reviews?: number; valid_share?: number; grounded_level_share?: number | null;
+      agreement?: { agree: number; partial: number; contradict: number };
+      recent?: { symbol: string; timeframe: string; pattern?: string | null; bias?: string | null;
+        system_lean?: string | null; agreement?: string | null; note?: string | null; tagged?: boolean;
+        levels?: { price: number; kind: string }[] }[] };
+  };
 };
 
 export type ReadinessCriterion = { id: string; passed: boolean; target?: string; reason?: string };

@@ -64,14 +64,15 @@ def findings(positions: list, equity_usd: float, clusters: list[dict], prices_no
 
 def _explain(items: list[dict]) -> tuple[str, str | None]:
     text = " ".join(f["text"] for f in items) or "Risk denetiminde yeni bulgu yok."
-    from packages.agent.llm import client as llm_client
-
-    local = llm_client.get_client(private=True)
-    if local is None or not items:
+    if not items:
         return text, None
-    comp = local.complete("Sen bir risk denetçisisin. Verilen bulguları 2-3 cümlede sade Türkçeyle açıkla; "
-                          "yeni sayı uydurma, işlem önerme.", "BULGULAR:\n" + text, 220, 0.2)
-    return (comp.text.strip(), comp.model) if comp is not None and comp.text.strip() else (text, None)
+    from packages.agent import orchestrator
+
+    # Orkestratör: kayıtta privacy=private → yalnız yerel model; günlük tavan ve çalışma kaydı.
+    res = orchestrator.call("risk_auditor", "Sen bir risk denetçisisin. Verilen bulguları 2-3 cümlede sade "
+                            "Türkçeyle açıkla; yeni sayı uydurma, işlem önerme.", "BULGULAR:\n" + text)
+    out = str(res.data or "").strip() if res.outcome == "ok" else ""
+    return (out, res.model) if out else (text, None)
 
 
 def run(now: float | None = None) -> dict[str, Any]:

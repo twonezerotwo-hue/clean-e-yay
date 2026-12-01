@@ -1,0 +1,45 @@
+# Ajan kaydı — orkestratör (ag_orch) her ajan çağrısını buradan yönetir.
+#
+# Onay: 1 Aralık 2026, karar listesi ag_orch / ag_chart / kh_chart ("Evet, başlat":
+# ücretsiz yerel modelle). Ajanlar KARAR VERMEZ; çıktıları kanıt defterine yazılır.
+#
+# Alanlar:
+# - task: text (metin modeli) | vision (yerel görsel model; uzak sağlayıcıya gitmez)
+# - privacy: public (kamu verisi; ücretsiz uzak sağlayıcıya düşebilir, ortak bütçeyle)
+#            | private (kişisel defter; yalnız yerel model — src_llm local_private)
+# - daily_calls: ajan başına günlük çağrı tavanı (yerel GPU süresi de bütçedir)
+# - max_tokens: yanıt tavanı
+# - screen_input: güvenilmeyen girdiye (haber metni vb.) enjeksiyon süzgeci
+# - schema: yanıtın JSON yapısı (zorunlu alan → tür/izinli değerler); uymazsa atılır
+version: "1.0"
+approved_at: "2026-12-01"
+approved_by: owner
+models:
+  vision_local: qwen2.5vl:7b   # OLLAMA_VISION_MODEL ile değişir
+agents:
+  news_analyst:
+    task: text
+    privacy: public
+    daily_calls: 200
+    max_tokens: 400
+    screen_input: true
+    schema:
+      labels: list
+  risk_auditor:
+    task: text
+    privacy: private
+    daily_calls: 100
+    max_tokens: 220
+    screen_input: false
+    schema: null            # serbest metin açıklama (bulguları deterministik kod çıkarır)
+  chart_agent:
+    task: vision
+    privacy: public
+    daily_calls: 240
+    max_tokens: 300
+    screen_input: false
+    schema:
+      pattern: [uptrend, downtrend, range, double_top, double_bottom, head_shoulders, triangle, breakout,
+                breakdown, none]
+      bias: [bullish, bearish, neutral]
+      levels: list

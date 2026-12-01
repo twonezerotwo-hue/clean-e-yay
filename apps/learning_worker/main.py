@@ -737,6 +737,17 @@ def run_once() -> dict:
         agents_status = f"ERROR:{type(exc).__name__}"
         errors.append(_err("agents", exc))
 
+    # Grafik ajanı + grafik incelemesi (ag_chart, kh_chart; yerel görsel model): etiketli
+    # varlıkların grafiklerine ikinci görüş, sistemin teknik oyuyla çelişki kaydı. Kanıt.
+    laps.append(("chart_agent", time.monotonic()))
+    try:
+        from packages.agent import chart_agent as _ca
+        ca = _ca.run()
+        agents_status += f" chart:{ca.get('status')}:{ca.get('reviews', 0)}"
+    except Exception as exc:  # defensive — worker patlamamalı
+        agents_status += f" chart:ERROR:{type(exc).__name__}"
+        errors.append(_err("chart_agent", exc))
+
     # Konsey karnesi (SALT-ANALİZ, flag YOK). Katmanlar-arası kombinasyon
     # analizi: modül yayılımları + ikili çiftler + rejim/güven kırılımları +
     # veriden-türetilen sanki-filtreler. Owner 2026-07-12 elle analizinin
