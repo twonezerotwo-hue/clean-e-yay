@@ -136,5 +136,7 @@ def test_run_stops_when_model_fails(monkeypatch):
     assert chart_agent.report()["status"] == "NO_DATA"
 
 
-def test_run_without_local_vision_model_does_nothing():
-    assert chart_agent.run() == {"status": "NO_MODEL"}          # testte LLM kapalı
+def test_run_without_local_vision_model_does_nothing(monkeypatch):
+    for mode in ("off", "groq"):                                 # yerel Ollama modu değilse görsel model yok
+        monkeypatch.setenv("LLM_MODE", mode)
+        assert chart_agent.run() == {"status": "NO_MODEL"}
