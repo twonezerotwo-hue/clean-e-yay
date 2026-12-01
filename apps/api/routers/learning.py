@@ -525,7 +525,15 @@ def get_subsignal_scorecard() -> dict:
     ürettiği izole artifact'ı sunar: sinyal × TF ileri-getiri ayrışımı
     (edge_ratio / taban-çizgisi / iki-yarı kararlılık / verdict). Artifact
     yoksa/bozuksa status=NO_DATA — sahte veri uydurulmaz. Canlı karara dokunmaz."""
-    out: dict = {"enabled": subsignal_scorecard.enabled()}
+    from packages.scoring import tf_scoring_v2
+
+    mutes = tf_scoring_v2.mutes_config()
+    out: dict = {
+        "enabled": subsignal_scorecard.enabled(),
+        # kh_signals: owner'ın susturduğu çiftler (karne ölçer, oy almaz).
+        "muted": {tf: sorted(n) for tf, n in tf_scoring_v2.muted_signals().items()},
+        "muted_approved_at": mutes.get("approved_at"),
+    }
     try:
         path = subsignal_scorecard.artifact_path()
         if not path.exists():
