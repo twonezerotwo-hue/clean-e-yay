@@ -337,6 +337,21 @@ def _closed_event(cls) -> tuple[str, dict]:
         "pnl_usd": round(float(cls.pnl_usd), 2), "reason": cls.close_reason})
 
 
+def _features_from_store(snap):
+    """dp_features: özellikleri depoya yaz ve kararın görüntüsünü depodan kur.
+    Hata → görüntü aynen (karar durmaz), durum ``fallback``."""
+    try:
+        from packages.data import features as feature_store
+
+        out, status = feature_store.decision_snapshot(snap)
+        if status.get("changed"):
+            log.warning("feature store: %s cell(s) differ from snapshot", status["changed"])
+        return out, status
+    except Exception as exc:
+        log.warning("feature store read failed, deciding on snapshot: %s", exc)
+        return snap, {"mode": "fallback", "error": type(exc).__name__}
+
+
 async def run_once() -> None:
     # O1 — her cycle heartbeat: başta RUNNING, sonda OK/DEGRADED; istisnada FAILED.
     # Worker ASLA gerçek emir üretmez; heartbeat yalnızca gözlemler.
@@ -354,6 +369,9 @@ async def run_once() -> None:
     txn = None  # T3 — istisna yolunda abort için görünür olmalı
     try:
         snap = build_snapshot()
+        # dp_features: kararın özellikleri depodan — önce yazılır, sonra geri okunur
+        # (revizyonlu; owner şartı karar bayt-aynı). Depo düşerse görüntü aynen sürer.
+        snap, feature_status = _features_from_store(snap)
         publish_tick_snapshot(snap)  # ekran/YZ aynı anı okur (aynı süreç)
         t_snap = time.monotonic()  # B5 — aşama süresi görünürlüğü
         # Canonical pre-decision world context.  World/news evidence is built
@@ -769,6 +787,8 @@ async def run_once() -> None:
             reasons.append("observer:ticket_notification")
         if conflict_precompute_failed:
             reasons.append("conflict_gate:precompute_failed")
+        if feature_status.get("mode") == "fallback":
+            reasons.append("feature_store:fallback")  # bilgi: karar anlık görüntüyle sürdü
         degraded = (
             str(snap.quality.status) in {"BLOCKED", "DEGRADED"}
             or bool(halts)
@@ -815,13 +835,6 @@ async def run_once() -> None:
                 _bus.publish(kind, payload, key=f"{kind}:{payload.get('id')}")
         except Exception:
             log.debug("event bus publish failed", exc_info=True)
-        # dp_features: kararın kullandığı özellikler bar başına bir kez, sürümlü depoya.
-        try:
-            from packages.data import features as feature_store
-
-            feature_store.record(snap)
-        except Exception:
-            log.debug("feature store write failed", exc_info=True)
     except Exception as exc:  # tick loop'u öldürmez — FAILED heartbeat yaz, devam et
         # T3 — açık kalan defter transaction'ını yazmadan bırak (commit edildiyse
         # no-op); kilit sızıntısı API'nin owner mutasyonlarını süresiz bloklardı.
