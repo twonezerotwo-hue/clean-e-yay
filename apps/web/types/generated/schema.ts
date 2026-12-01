@@ -1950,10 +1950,177 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/b2b/v1/signals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** B2B sinyaller — kiracı anahtarı (X-API-Key), lisans kapılı, ham fiyat yok (ui_b2b) */
+        get: operations["getB2bSignals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/b2b/v1/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** B2B temel kanıt (bilanço, rehberlik, FDA) — lisans kapılı */
+        get: operations["getB2bEvidence"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/b2b/v1/scorecard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** B2B performans karnesi (sistemin kendi türetilmiş istatistiği) */
+        get: operations["getB2bScorecard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/b2b/v1/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Kiracının kendi bu ayki kullanımı (sv_billing) */
+        get: operations["getB2bUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gateway/tenants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Owner — kiracılar (anahtarsız), planlar ve aylık kullanım (sv_gateway, sv_billing) */
+        get: operations["getGatewayTenants"];
+        put?: never;
+        /** Owner — kiracı oluştur; düz anahtar yalnız bu yanıtta döner, saklanmaz */
+        post: operations["createGatewayTenant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/gateway/tenants/{tenant_id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Owner — kiracı anahtarını iptal et */
+        post: operations["revokeGatewayTenant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        B2BSignal: {
+            symbol: string;
+            timeframe: string;
+            source?: string | null;
+            /** @enum {string} */
+            status: "ok" | "license_pending";
+            reason?: string;
+            direction?: string;
+            direction_label?: string;
+            score?: number;
+            action?: string;
+            action_label?: string;
+            confidence?: number | null;
+        };
+        B2BSignalsView: {
+            status: string;
+            generated_at?: string;
+            snapshot_id?: string;
+            signals: components["schemas"]["B2BSignal"][];
+            delivered?: number;
+            note?: string;
+        };
+        B2BEvidenceView: {
+            status: string;
+            evidence: {
+                [key: string]: unknown;
+            }[];
+            note?: string;
+        };
+        B2BScorecardView: {
+            status: string;
+            score?: number | null;
+            readiness?: string | null;
+            criteria?: {
+                [key: string]: unknown;
+            }[];
+            note?: string;
+        };
+        GatewayTenant: {
+            id: string;
+            name: string;
+            plan: string;
+            key_hint?: string;
+            created_at?: string;
+            active?: boolean;
+            revoked_at?: string | null;
+        };
+        GatewayTenantCreate: {
+            name: string;
+            plan: string;
+        };
+        GatewayTenantCreated: {
+            tenant: components["schemas"]["GatewayTenant"];
+            api_key: string;
+        };
+        GatewayTenantsView: {
+            plans: {
+                [key: string]: unknown;
+            };
+            tenants: components["schemas"]["GatewayTenant"][];
+            usage: {
+                [key: string]: unknown;
+            };
+        };
         Health: {
             /** @enum {string} */
             status: "ok" | "degraded" | "down";
@@ -7898,6 +8065,256 @@ export interface operations {
                 };
             };
             /** @description not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getB2bSignals: {
+        parameters: {
+            query?: {
+                lang?: string;
+            };
+            header: {
+                "x-api-key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["B2BSignalsView"];
+                };
+            };
+            /** @description Geçersiz anahtar */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Plan kapsamı dışında */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Oran sınırı ya da günlük kota */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getB2bEvidence: {
+        parameters: {
+            query?: {
+                lang?: string;
+            };
+            header: {
+                "x-api-key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["B2BEvidenceView"];
+                };
+            };
+            /** @description Geçersiz anahtar */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Plan kapsamı dışında */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Oran sınırı ya da günlük kota */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getB2bScorecard: {
+        parameters: {
+            query?: {
+                lang?: string;
+            };
+            header: {
+                "x-api-key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["B2BScorecardView"];
+                };
+            };
+            /** @description Geçersiz anahtar */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Plan kapsamı dışında */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Oran sınırı ya da günlük kota */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getB2bUsage: {
+        parameters: {
+            query?: never;
+            header: {
+                "x-api-key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Geçersiz anahtar */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getGatewayTenants: {
+        parameters: {
+            query?: {
+                month?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayTenantsView"];
+                };
+            };
+        };
+    };
+    createGatewayTenant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GatewayTenantCreate"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GatewayTenantCreated"];
+                };
+            };
+            /** @description Bilinmeyen plan ya da boş ad */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    revokeGatewayTenant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tenant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        tenant?: components["schemas"]["GatewayTenant"];
+                    };
+                };
+            };
+            /** @description Kiracı yok */
             404: {
                 headers: {
                     [name: string]: unknown;

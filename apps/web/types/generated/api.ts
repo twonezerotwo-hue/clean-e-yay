@@ -3209,3 +3209,57 @@ export type GovernorReport = {
   data_trust?: GovernorReportSection;
   note?: string;
 };
+
+// ui_b2b / sv_gateway — B2B kiracı uçları ve owner yönetimi (contracts/openapi.yaml).
+export type B2BSignal = {
+  symbol: string;
+  timeframe: string;
+  source?: string | null;
+  status: "ok" | "license_pending";
+  reason?: string;
+  direction?: string;
+  direction_label?: string;
+  score?: number;
+  action?: string;
+  action_label?: string;
+  confidence?: number | null;
+};
+
+export type B2BSignalsView = {
+  status: string;
+  generated_at?: string;
+  snapshot_id?: string;
+  signals: B2BSignal[];
+  delivered?: number;
+  note?: string;
+};
+
+export type B2BEvidenceView = { status: string; evidence: Record<string, unknown>[]; note?: string };
+
+export type B2BScorecardView = {
+  status: string;
+  score?: number | null;
+  readiness?: string | null;
+  criteria?: Record<string, unknown>[];
+  note?: string;
+};
+
+export type GatewayTenant = {
+  id: string;
+  name: string;
+  plan: string;
+  key_hint?: string;
+  created_at?: string;
+  active?: boolean;
+  revoked_at?: string | null;
+};
+
+export type GatewayTenantCreate = { name: string; plan: string };
+
+export type GatewayTenantCreated = { tenant: GatewayTenant; api_key: string };
+
+export type GatewayTenantsView = {
+  plans: Record<string, unknown>;
+  tenants: GatewayTenant[];
+  usage: Record<string, unknown>;
+};

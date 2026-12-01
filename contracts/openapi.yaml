@@ -1824,8 +1824,211 @@ paths:
         "404":
           description: not found
 
+  /api/b2b/v1/signals:
+    get:
+      operationId: getB2bSignals
+      summary: B2B sinyaller — kiracı anahtarı (X-API-Key), lisans kapılı, ham fiyat yok (ui_b2b)
+      parameters:
+        - { name: x-api-key, in: header, required: true, schema: { type: string } }
+        - { name: lang, in: query, required: false, schema: { type: string, default: tr } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/B2BSignalsView" }
+        "401": { description: Geçersiz anahtar }
+        "403": { description: Plan kapsamı dışında }
+        "429": { description: Oran sınırı ya da günlük kota }
+
+  /api/b2b/v1/evidence:
+    get:
+      operationId: getB2bEvidence
+      summary: B2B temel kanıt (bilanço, rehberlik, FDA) — lisans kapılı
+      parameters:
+        - { name: x-api-key, in: header, required: true, schema: { type: string } }
+        - { name: lang, in: query, required: false, schema: { type: string, default: tr } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/B2BEvidenceView" }
+        "401": { description: Geçersiz anahtar }
+        "403": { description: Plan kapsamı dışında }
+        "429": { description: Oran sınırı ya da günlük kota }
+
+  /api/b2b/v1/scorecard:
+    get:
+      operationId: getB2bScorecard
+      summary: B2B performans karnesi (sistemin kendi türetilmiş istatistiği)
+      parameters:
+        - { name: x-api-key, in: header, required: true, schema: { type: string } }
+        - { name: lang, in: query, required: false, schema: { type: string, default: tr } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/B2BScorecardView" }
+        "401": { description: Geçersiz anahtar }
+        "403": { description: Plan kapsamı dışında }
+        "429": { description: Oran sınırı ya da günlük kota }
+
+  /api/b2b/v1/usage:
+    get:
+      operationId: getB2bUsage
+      summary: Kiracının kendi bu ayki kullanımı (sv_billing)
+      parameters:
+        - { name: x-api-key, in: header, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        "401": { description: Geçersiz anahtar }
+
+  /api/v1/gateway/tenants:
+    get:
+      operationId: getGatewayTenants
+      summary: Owner — kiracılar (anahtarsız), planlar ve aylık kullanım (sv_gateway, sv_billing)
+      parameters:
+        - { name: month, in: query, required: false, schema: { type: string, nullable: true } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GatewayTenantsView" }
+    post:
+      operationId: createGatewayTenant
+      summary: Owner — kiracı oluştur; düz anahtar yalnız bu yanıtta döner, saklanmaz
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GatewayTenantCreate" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GatewayTenantCreated" }
+        "422": { description: Bilinmeyen plan ya da boş ad }
+
+  /api/v1/gateway/tenants/{tenant_id}/revoke:
+    post:
+      operationId: revokeGatewayTenant
+      summary: Owner — kiracı anahtarını iptal et
+      parameters:
+        - { name: tenant_id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  tenant: { $ref: "#/components/schemas/GatewayTenant" }
+        "404": { description: Kiracı yok }
+
 components:
   schemas:
+    B2BSignal:
+      type: object
+      required: [symbol, timeframe, status]
+      properties:
+        symbol: { type: string }
+        timeframe: { type: string }
+        source: { type: string, nullable: true }
+        status: { type: string, enum: [ok, license_pending] }
+        reason: { type: string }
+        direction: { type: string }
+        direction_label: { type: string }
+        score: { type: number }
+        action: { type: string }
+        action_label: { type: string }
+        confidence: { type: number, nullable: true }
+
+    B2BSignalsView:
+      type: object
+      required: [status, signals]
+      properties:
+        status: { type: string }
+        generated_at: { type: string }
+        snapshot_id: { type: string }
+        signals: { type: array, items: { $ref: "#/components/schemas/B2BSignal" } }
+        delivered: { type: integer }
+        note: { type: string }
+
+    B2BEvidenceView:
+      type: object
+      required: [status, evidence]
+      properties:
+        status: { type: string }
+        evidence:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        note: { type: string }
+
+    B2BScorecardView:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string }
+        score: { type: number, nullable: true }
+        readiness: { type: string, nullable: true }
+        criteria:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        note: { type: string }
+
+    GatewayTenant:
+      type: object
+      required: [id, name, plan]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        plan: { type: string }
+        key_hint: { type: string }
+        created_at: { type: string }
+        active: { type: boolean }
+        revoked_at: { type: string, nullable: true }
+
+    GatewayTenantCreate:
+      type: object
+      required: [name, plan]
+      properties:
+        name: { type: string }
+        plan: { type: string }
+
+    GatewayTenantCreated:
+      type: object
+      required: [tenant, api_key]
+      properties:
+        tenant: { $ref: "#/components/schemas/GatewayTenant" }
+        api_key: { type: string }
+
+    GatewayTenantsView:
+      type: object
+      required: [plans, tenants, usage]
+      properties:
+        plans:
+          type: object
+          additionalProperties: true
+        tenants: { type: array, items: { $ref: "#/components/schemas/GatewayTenant" } }
+        usage:
+          type: object
+          additionalProperties: true
+
     Health:
       type: object
       required: [status, version, uptime_sec]

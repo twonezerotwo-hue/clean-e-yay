@@ -18,7 +18,8 @@ import { NotificationToast } from "./NotificationToast";
  */
 export function GlobalChrome() {
   // Uzaktan giriş sayfasında (op_access) oturum yok: akış ve zil açılmaz.
-  return usePathname() === "/login" ? null : <ChromeInner />;
+  const path = usePathname();
+  return path === "/login" || path.startsWith("/embed/") ? null : <ChromeInner />;
 }
 
 function ChromeInner() {

@@ -7,7 +7,9 @@ import { SESSION_COOKIE, isLocalRequest, remoteGateSecret, verifySession } from 
 // gelen her istek bir kez anahtarla giriş ister (30 günlük çerez). Bu bilgisayardan
 // gelen istek ve AWS (WEB_LOCAL_WRITE_AUTH yok) etkilenmez.
 
-const OPEN_PATHS = [/^\/login(\/|$)/, /^\/api\/session$/, /^\/icons\//, /^\/favicon/, /^\/sw\.js$/];
+// B2B (ui_b2b): kiracı uçları ve gömülü bileşen oturum değil kiracı anahtarıyla doğrulanır.
+const OPEN_PATHS = [/^\/login(\/|$)/, /^\/api\/session$/, /^\/icons\//, /^\/favicon/, /^\/sw\.js$/,
+  /^\/api\/b2b\/v1\//, /^\/embed\//];
 
 export async function middleware(request: NextRequest) {
   const secret = remoteGateSecret();
