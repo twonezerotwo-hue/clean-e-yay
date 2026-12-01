@@ -163,8 +163,15 @@ def _agents() -> dict[str, Any]:
     """Ajan orkestratörü (ag_orch) + grafik ajanı/incelemesi (ag_chart, kh_chart)."""
     try:
         from packages.agent import chart_agent, orchestrator
+        from packages.learning import news_label_race
 
-        return {**orchestrator.status(), "chart": chart_agent.report()}
+        race = news_label_race.report()
+        main = (race.get("horizons") or {}).get("24h") or {}
+        return {**orchestrator.status(), "chart": chart_agent.report(),
+                "news_race": {"status": race.get("status"), "readout_after": race.get("readout_after"),
+                              "min_pairs": race.get("min_pairs"), "pairs": main.get("pairs"),
+                              "resolved": main.get("resolved"), "agent_hit": main.get("agent_hit"),
+                              "classifier_hit": main.get("classifier_hit"), "placebo_hit": main.get("placebo_hit")}}
     except Exception:
         return {}
 

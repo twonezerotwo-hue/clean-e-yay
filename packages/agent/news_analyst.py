@@ -21,6 +21,9 @@ from packages.ops.store import write_text_atomic
 
 PER_RUN = 4
 MIN_WORDS = 60
+# Alıntı bir cümle olmalı: sayfadaki fiyat bandı ("BTC $61,180 + 2.8%") kanıt değildir
+# (1 Aralık 2026: 112 etiketin 39'u böyleydi).
+MIN_QUOTE_WORDS = 6
 MAX_TEXT_CHARS = 3500
 SYSTEM = (
     "Sen bir piyasa haber analistisin. Yalnız verilen makale metnine dayan. Sadece JSON döndür: "
@@ -36,6 +39,11 @@ def path() -> Path:
 
 def _norm(text: str) -> str:
     return re.sub(r"\s+", " ", str(text or "")).strip().casefold()
+
+
+def quote_words(quote: str) -> int:
+    """Alıntıdaki harfli kelime sayısı (rakam, para ve yüzde sayılmaz)."""
+    return len(re.findall(r"[^\W\d_]{2,}", quote or ""))
 
 
 def validate(raw: Any, text: str, universe: set[str]) -> tuple[list[dict], int]:
@@ -55,7 +63,7 @@ def validate(raw: Any, text: str, universe: set[str]) -> tuple[list[dict], int]:
             dropped += 1
             continue
         if sym not in universe or direction not in {"bullish", "bearish", "neutral"} or len(quote) < 20 \
-                or _norm(quote) not in body:
+                or quote_words(quote) < MIN_QUOTE_WORDS or _norm(quote) not in body:
             dropped += 1
             continue
         ok.append({"symbol": sym, "direction": direction, "strength": round(strength, 2), "quote": quote[:300]})
@@ -132,4 +140,4 @@ def report(last: int = 50) -> dict[str, Any]:
             "recent": [{"title": r.get("title"), "labels": r.get("labels")} for r in rows[-5:]]}
 
 
-__all__ = ["report", "run", "validate"]
+__all__ = ["quote_words", "report", "run", "validate"]

@@ -194,6 +194,8 @@ export type ObservabilityView = {
       recent?: { symbol: string; timeframe: string; pattern?: string | null; bias?: string | null;
         system_lean?: string | null; agreement?: string | null; note?: string | null; tagged?: boolean;
         levels?: { price: number; kind: string }[] }[] };
+    news_race?: { status?: string; readout_after?: string; min_pairs?: number; pairs?: number; resolved?: number;
+      agent_hit?: number | null; classifier_hit?: number | null; placebo_hit?: number | null };
   };
 };
 

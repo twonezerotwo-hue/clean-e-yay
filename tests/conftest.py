@@ -21,7 +21,8 @@ def _isolated_event_log(tmp_path, monkeypatch):
                        ("LIVE_REPLAY_PATH", "live_replay.json"),
                        ("NEWS_AGENT_LABELS_PATH", "news_agent_labels.jsonl"), ("RISK_AUDIT_PATH", "risk_audit.json"),
                        ("PROVIDER_CONNECTOR_PATH", "provider_connector.json"),
-                       ("AGENT_RUNS_PATH", "agent_runs.jsonl"), ("CHART_REVIEWS_PATH", "chart_reviews.jsonl")):
+                       ("AGENT_RUNS_PATH", "agent_runs.jsonl"), ("CHART_REVIEWS_PATH", "chart_reviews.jsonl"),
+                       ("NEWS_LABEL_RACE_PATH", "news_label_race.json")):
         monkeypatch.setenv(name, str(tmp_path / file))
     # Testler yeni kaynaklar için ağa çıkmaz (test modu açılmamış testlerde de); kendi
     # testleri sahte yanıtla izni açar.
