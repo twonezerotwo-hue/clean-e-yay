@@ -39,6 +39,7 @@ from packages.data.types import TIMEFRAMES
 from packages.decision import (
     correlation_veto,
     entry_engine,
+    fundamental_gate,
     portfolio,
     sizing_layers,
 )
@@ -991,6 +992,25 @@ def _decide_core(
             catalyst_report=catalyst_dict,
             options_report=options_dict,
             blocked_by=[*blocked_by, "theme_budget"],
+            correlation_veto_report=correlation_veto_report,
+        )
+
+    # ----- Temel analiz çelişkisi (kh_fund, YALNIZ ENGELLER) — taze bilanço / rehberlik /
+    # FDA sinyali adayın tersini gösteriyorsa o yönde açılış yok. -----
+    fund_conflict = fundamental_gate.conflict(symbol, cand_side)
+    if fund_conflict is not None:
+        return _hold(
+            reason=(f"fundamental_conflict: {fund_conflict['source_symbol']} temel sinyali "
+                    f"{fund_conflict['direction']} ({fund_conflict['strength']}, {', '.join(fund_conflict['parts'])})"),
+            mistake_verdict=_verdict_to_dict(verdict),
+            cluster_report=cluster_dict,
+            self_conflict_report=self_conflict_report,
+            concentration_report=concentration_report,
+            derivatives_report=derivatives_dict,
+            volatility_report=volatility_dict,
+            catalyst_report=catalyst_dict,
+            options_report=options_dict,
+            blocked_by=[*blocked_by, "fundamental_conflict"],
             correlation_veto_report=correlation_veto_report,
         )
 

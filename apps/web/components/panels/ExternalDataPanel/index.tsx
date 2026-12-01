@@ -149,7 +149,7 @@ export function ExternalDataPanel() {
                         {sym} <span className="text-white/35">{row.sector_etf ?? ""}</span>
                       </span>
                       {dir ? (
-                        <span className={dir.tone} title="Yetkisiz temel kanıt; karara girmez">
+                        <span className={dir.tone} title="Temel kanıt: ters yönde açılışı durdurur (güç ≥ 0,3); yön vermez, büyütmez">
                           {dir.label} {num(row.signal?.strength, 2)}
                         </span>
                       ) : null}
@@ -163,6 +163,12 @@ export function ExternalDataPanel() {
                       çalışma {Object.values(row.trials?.by_status ?? {}).reduce((a, b) => a + b, 0)} · sözleşme{" "}
                       {row.contracts?.awards ?? 0}{row.contracts?.capped ? "+" : ""}
                     </div>
+                    {(row.summaries ?? []).slice(0, 1).map((s) => (
+                      <div key={`${s.type}-${s.filed}`} className="mt-0.5 text-[10px] leading-4 text-white/60"
+                           title="Dosya özeti (yerel model); sayılar kaynak metinden doğrulandı">
+                        {s.filed ? `${s.filed} · ` : ""}{s.summary}
+                      </div>
+                    ))}
                   </li>
                 );
               })}

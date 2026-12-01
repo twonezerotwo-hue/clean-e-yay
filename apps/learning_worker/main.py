@@ -917,10 +917,12 @@ def run_once() -> dict:
     agents_status = "ERROR"
     laps.append(("agents", time.monotonic()))
     try:
+        from packages.agent import filing_analyst as _fa
         from packages.agent import news_analyst as _na
         from packages.agent import risk_auditor as _ra
-        na, ra = _na.run(), _ra.run()
-        agents_status = f"news:{na.get('status')}:{na.get('labels', 0)} risk:{ra.get('status')}:{ra.get('new', 0)}"
+        na, ra, fa = _na.run(), _ra.run(), _fa.run()
+        agents_status = (f"news:{na.get('status')}:{na.get('labels', 0)} risk:{ra.get('status')}:{ra.get('new', 0)} "
+                         f"filing:{fa.get('status')}:{fa.get('summaries', 0)}")
     except Exception as exc:  # defensive — worker patlamamalı
         agents_status = f"ERROR:{type(exc).__name__}"
         errors.append(_err("agents", exc))

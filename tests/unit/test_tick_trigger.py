@@ -77,3 +77,27 @@ def test_strong_news_label_becomes_event():
     rows = w.poll()
     assert [(r["type"], r["payload"]["symbols"]) for r in rows] == [("news.labeled", ["BRENT"])]
     assert event_log.last_id() == rows[0]["id"]
+
+
+def test_wait_next_returns_on_event_or_sweep(monkeypatch):
+    import asyncio
+
+    monkeypatch.setattr(tt, "next_release", lambda now, horizon_h=2.0: None)
+    monkeypatch.setattr(tt, "next_bar_close", lambda now: (now + timedelta(hours=1), "1h"))
+    monkeypatch.setattr(tt, "POLL_SEC", 0.05)
+
+    async def scenario():
+        stop = asyncio.Event()
+        w = tt.EventWatch()
+        now = datetime.now(UTC)
+        r1 = await tt.wait_next(stop, w, last_end=now, interval_sec=30,
+                                sweep_at=now + timedelta(seconds=0.2), min_gap=0.0)
+        tt.request("haber", ["BRENT"])
+        now = datetime.now(UTC)
+        r2 = await tt.wait_next(stop, w, last_end=now, interval_sec=30,
+                                sweep_at=now + timedelta(seconds=30), min_gap=0.0)
+        stop.set()
+        r3 = await tt.wait_next(stop, w, last_end=now, interval_sec=30, min_gap=0.0)
+        return r1, r2, r3
+
+    assert asyncio.run(scenario()) == ("sweep", "event:tick.trigger", "stop")

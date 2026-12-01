@@ -32,6 +32,14 @@ agents:
     max_tokens: 220
     screen_input: false
     schema: null            # serbest metin açıklama (bulguları deterministik kod çıkarır)
+  filing_analyst:
+    task: text
+    privacy: public
+    daily_calls: 40
+    max_tokens: 260
+    screen_input: true
+    schema:
+      summary: str
   chart_agent:
     task: vision
     privacy: public
