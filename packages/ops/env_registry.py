@@ -155,6 +155,8 @@ REGISTRY: dict[str, str] = {
     "TICK_TRIGGER_PATH": "path",
     "FILING_SUMMARIES_PATH": "path",
     "MACRO_SURPRISE_HISTORY_PATH": "path",
+    "GATEWAY_TENANTS_PATH": "path",
+    "GATEWAY_USAGE_PATH": "path",
     "REFERENCE_DATA_PATH": "path",
     "EVENT_OFFSETS_PATH": "path",
     "EVENT_OUTCOMES_PATH": "path",

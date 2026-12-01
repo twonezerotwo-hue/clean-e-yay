@@ -1,9 +1,13 @@
 # Sözleşme borcu (B1): kodda olup contracts/openapi.yaml'da OLMAYAN route'lar.
 # Bu liste yalnız KÜÇÜLEBİLİR. Yeni route önce openapi.yaml'a eklenir (+ make codegen).
-# YEREL GEÇİCİ (30 Kasım 2026): risk/profile (GET, PUT), learning/champion-replay, learning/research-report(.csv), learning/owner-feedback, decision/chain, data/features, data/alt, data/reference, data/fundamentals, learning/reaction-study, system/observability, notifications/push/*, system/mfa*, commands/* main'de sözleşmede; yerel openapi.yaml diğer oturumun açık işi. Sözleşme birleşince silinir.
+# YEREL GEÇİCİ (30 Kasım 2026): risk/profile (GET, PUT), learning/champion-replay, learning/research-report(.csv), learning/owner-feedback, decision/chain, data/features, data/alt, data/reference, data/fundamentals, learning/reaction-study, system/observability, notifications/push/*, system/mfa*, commands/*, b2b/v1/* ve gateway/tenants* (1 Aralık) main'de sözleşmede; yerel openapi.yaml diğer oturumun açık işi. Sözleşme birleşince silinir.
 DELETE /api/v1/assets/custom/{symbol}
 DELETE /api/v1/paper-trading/orders
 DELETE /api/v1/paper-trading/orders/{order_id}
+GET /api/b2b/v1/evidence
+GET /api/b2b/v1/scorecard
+GET /api/b2b/v1/signals
+GET /api/b2b/v1/usage
 GET /api/v1/analysis/asset/{symbol}
 GET /api/v1/assets
 GET /api/v1/data/alt
@@ -11,6 +15,7 @@ GET /api/v1/data/features/{symbol}
 GET /api/v1/data/fundamentals
 GET /api/v1/data/reference
 GET /api/v1/decision/chain/{symbol}
+GET /api/v1/gateway/tenants
 GET /api/v1/learning/backtest-challenger
 GET /api/v1/learning/book-audit
 GET /api/v1/learning/champion-replay
@@ -39,6 +44,8 @@ PATCH /api/v1/paper-trading/positions/{position_id}/risk-plan
 POST /api/v1/assets/custom
 POST /api/v1/commands/confirm
 POST /api/v1/commands/prepare
+POST /api/v1/gateway/tenants
+POST /api/v1/gateway/tenants/{tenant_id}/revoke
 POST /api/v1/learning/guard-safety/adopt
 POST /api/v1/learning/rebalance/approve
 POST /api/v1/learning/rebalance/propose

@@ -102,8 +102,10 @@ def _documented_get_endpoints():
         # Zorunlu query param'lı GET'ler argümansız client.get(path) ile çağrılamaz
         # (422 döner — bu bir contract ihlali değil, sadece bu testin kapsamı dışında;
         # path-param'lı GET'lerle aynı mantık). Örn. /learning/historical-edge?fingerprint=...
+        # Zorunlu başlıklı GET'ler (B2B kiracı anahtarı) de argümansız çağrılamaz; kendi
+        # testleri anahtarla çağırır (tests/unit/test_gateway_b2b.py).
         required_query = any(
-            pp.get("in") == "query" and pp.get("required")
+            pp.get("in") in ("query", "header") and pp.get("required")
             for pp in get_op.get("parameters", [])
         )
         if required_query:

@@ -1,0 +1,20 @@
+# Kiracı planları (sv_gateway + sv_billing) — owner onayı 1 Aralık 2026 ("geri kalan her işi bitir").
+# Plan; dakika başına istek sınırı, günlük çağrı kotası ve açık uç kapsamını belirler.
+# Ödeme sağlayıcısı bağlı değil (Stripe hesabı owner'ın işi): plan owner tarafından atanır,
+# aylık kullanım raporu faturalamaya girdi olur. Hiçbir plan sahibin defterine, pozisyonlarına
+# ya da komutlarına erişmez; yalnız /api/b2b/v1 okuma uçları.
+version: "1.0"
+approved_at: "2026-12-01"
+plans:
+  embed:
+    rate_per_min: 30
+    daily_calls: 2000
+    scopes: [signals]
+  basic:
+    rate_per_min: 60
+    daily_calls: 5000
+    scopes: [signals, scorecard]
+  pro:
+    rate_per_min: 300
+    daily_calls: 50000
+    scopes: [signals, evidence, scorecard]

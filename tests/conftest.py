@@ -24,7 +24,8 @@ def _isolated_event_log(tmp_path, monkeypatch):
                        ("AGENT_RUNS_PATH", "agent_runs.jsonl"), ("CHART_REVIEWS_PATH", "chart_reviews.jsonl"),
                        ("NEWS_LABEL_RACE_PATH", "news_label_race.json"), ("TICK_TRIGGER_PATH", "tick_trigger.json"),
                        ("FILING_SUMMARIES_PATH", "filing_summaries.json"),
-                       ("MACRO_SURPRISE_HISTORY_PATH", "macro_surprise_history.jsonl")):
+                       ("MACRO_SURPRISE_HISTORY_PATH", "macro_surprise_history.jsonl"),
+                       ("GATEWAY_TENANTS_PATH", "gateway_tenants.json"), ("GATEWAY_USAGE_PATH", "gateway_usage.json")):
         monkeypatch.setenv(name, str(tmp_path / file))
     # Testler yeni kaynaklar için ağa çıkmaz (test modu açılmamış testlerde de); kendi
     # testleri sahte yanıtla izni açar.
