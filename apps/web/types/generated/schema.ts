@@ -603,6 +603,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/data/features/{symbol}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Özellik deposu — kararın kullandığı teknik, oynaklık ve türev özelliklerinin bar başına sürümlü geçmişi; as_of ile nokta-zaman (read-only) */
+        get: operations["getDataFeatures"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/decision/chain/{symbol}": {
         parameters: {
             query?: never;
@@ -2802,6 +2819,10 @@ export interface components {
                 [key: string]: {
                     [key: string]: number;
                 };
+            };
+            /** @description Canlı veri akışları (src_crypto) — bağlantı, mesaj, kapanan/eklenen mum, boşluk, yeniden bağlanma. */
+            streams?: {
+                [key: string]: unknown;
             };
         };
         /** @description Kararı ve anlatımı üreten bileşenlerin sürümleri (tek yerden). */
@@ -5722,6 +5743,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DecisionMatrix"];
+                };
+            };
+        };
+    };
+    getDataFeatures: {
+        parameters: {
+            query?: {
+                timeframe?: string;
+                as_of?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                symbol: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
         };

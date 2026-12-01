@@ -1508,6 +1508,8 @@ export type SystemMetrics = {
   decisions_last?: number | null;
   samples: number;
   stages_sec: Record<string, Record<string, number>>;
+  /** src_crypto: canlı veri akışlarının durumu. */
+  streams?: Record<string, Record<string, unknown>>;
 };
 
 export type SystemRegistry = {

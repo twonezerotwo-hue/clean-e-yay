@@ -46,15 +46,8 @@ def read(today: date | None = None) -> LiquidityReading:
     try:
         from packages.data.providers.ohlcv import history
 
-        def _sig(sym: str):
-            try:
-                st = history._path(sym, "1d").stat()
-                return (st.st_size, int(st.st_mtime))
-            except OSError:
-                return None
-
         day = today or datetime.now(UTC).date()
-        key = (_sig("DXY"), _sig("US10Y"), day)
+        key = (history.signature("DXY", "1d"), history.signature("US10Y", "1d"), day)
         if _MEMO["key"] == key:
             return _MEMO["val"]
         val = _compute(history.load("DXY", "1d"), history.load("US10Y", "1d"), day)
