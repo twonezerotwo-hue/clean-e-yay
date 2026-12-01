@@ -159,6 +159,13 @@ export function ObservabilityPanel() {
               ))}
             </ul>
           )}
+          {data.agents?.news_race?.status && data.agents.news_race.status !== "NO_DATA" ? (
+            <div className="mt-1.5 border-t border-white/10 pt-1.5"
+                 title="Haber analisti ajanının etiketi ile mevcut sınıflandırıcı aynı makalede yan yana; 24 saatlik getiri yönü. Ölçüt önceden yazıldı.">
+              <Row label={`Haber etiketi yarışı · okuma ${data.agents.news_race.readout_after ?? "—"}`}
+                   value={`${data.agents.news_race.resolved ?? 0}/${data.agents.news_race.min_pairs ?? 60} çift · ajan ${pct(data.agents.news_race.agent_hit)} / sınıflandırıcı ${pct(data.agents.news_race.classifier_hit)}`} />
+            </div>
+          ) : null}
         </Box>
         <Box title={`Grafik ajanı · ${chart?.reviews ?? 0} inceleme${chart?.agreement ? ` · çelişki ${chart.agreement.contradict}` : ""}`}>
           {!chart || chart.status !== "OK" ? (

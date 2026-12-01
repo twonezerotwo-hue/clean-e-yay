@@ -747,6 +747,14 @@ def run_once() -> dict:
     except Exception as exc:  # defensive — worker patlamamalı
         agents_status += f" chart:ERROR:{type(exc).__name__}"
         errors.append(_err("chart_agent", exc))
+    # Haber etiketi yarışı (kh_newstag ölçümü): ajan vs sınıflandırıcı, saatte bir; salt ölçüm.
+    laps.append(("news_label_race", time.monotonic()))
+    try:
+        from packages.learning import news_label_race as _nlr
+        agents_status += f" news_race:{_nlr.run_if_due().get('status')}"
+    except Exception as exc:  # defensive — worker patlamamalı
+        agents_status += f" news_race:ERROR:{type(exc).__name__}"
+        errors.append(_err("news_label_race", exc))
 
     # Konsey karnesi (SALT-ANALİZ, flag YOK). Katmanlar-arası kombinasyon
     # analizi: modül yayılımları + ikili çiftler + rejim/güven kırılımları +
