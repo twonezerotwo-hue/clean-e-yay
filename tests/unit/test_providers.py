@@ -198,3 +198,25 @@ def test_yahoo_parser_drops_inconsistent_candles() -> None:
     }
     bars = ohlcv_yfinance._parse_bars(result, "XLRE", "1d")
     assert [b.close for b in bars] == [10.5]  # tepe < kapanış ve dip > açılış olanlar atıldı
+
+
+def test_derived_4h_bars_reach_the_disk_cache(tmp_path, monkeypatch) -> None:
+    """Kripto dışı 4h 1h'den türetilir; disk okuyucuları (kapanış/yapısal stop) bulsun."""
+    from datetime import UTC, datetime, timedelta
+
+    from packages.data.providers import ohlcv
+    from packages.data.providers.ohlcv import cache
+    from packages.data.types import OHLCVBar
+
+    monkeypatch.setenv("OHLCV_CACHE_DIR", str(tmp_path))
+    monkeypatch.setenv("TEST_USE_MOCK", "false")
+    start = datetime(2026, 11, 2, 0, tzinfo=UTC)
+    hourly = [OHLCVBar(symbol="XAUUSD", timeframe="1h", ts=start + timedelta(hours=i), open=100 + i,
+                       high=101 + i, low=99 + i, close=100.5 + i, volume=1.0, source="yfinance", verified=True)
+              for i in range(48)]
+    monkeypatch.setattr(ohlcv, "_native_bars", lambda symbol, tf: hourly if tf == "1h" else [])
+    bars = ohlcv.get_bars("XAUUSD", "4h")
+    cached = cache.load("XAUUSD", "4h")
+    assert bars and cached is not None
+    assert [b.close for b in cached.bars] == [b.close for b in bars]
+    assert all(b.source == "resampled:1h" for b in cached.bars)
