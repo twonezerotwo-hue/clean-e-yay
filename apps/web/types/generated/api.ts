@@ -810,6 +810,31 @@ export type NotificationList = {
   total: number;
 };
 
+// Komut servisi (sv_command): ekrandan komut önerisi.
+export type CommandProposal = { code: string; summary: string; expires_in_sec: number };
+
+// İki adımlı giriş (op_access).
+export type MfaCode = { code: string };
+
+export type MfaStatus = { enrolled: boolean; pending: boolean };
+
+export type MfaResult = {
+  result: "ok" | "wrong" | "locked" | "not_enrolled";
+  enrolled?: boolean;
+  pending?: boolean;
+};
+
+// Web Push (ui_voice): cihaz aboneliği ve kayıt durumu.
+export type PushSubscription = {
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+};
+
+export type PushStatus = {
+  status: string;
+  subscriptions: number;
+};
+
 // P2 — owner-approval (manual-ready) workflow.
 export type ManualReadyTrade = {
   id: string;
@@ -1626,11 +1651,14 @@ export type CatalystActionability =
   | "CAUTION"
   | "NO_POSITION_INCREASE";
 
+export type CatalystSurpriseKind = "news_heuristic" | "official_numeric" | "unavailable";
+
 export type CatalystImpact = {
   catalyst_id: string;
   headline_id?: string;
   event_type: CatalystEventType;
   surprise_level?: number;
+  surprise_kind?: CatalystSurpriseKind;
   affected_assets?: string[];
   expected_half_life_minutes?: number;
   affected_timeframes?: Timeframe[];
@@ -1695,7 +1723,8 @@ export type TimeframeDecision = {
   blocked_by?: string[];
   actionable?: boolean;
   execution_ready?: boolean;
-  execution_state?: "READY" | "EXPLORATION" | "BLOCKED" | "SUSPENDED";
+  execution_state?: "READY" | "BLOCKED" | "SUSPENDED";
+  macro_evidence?: Record<string, unknown>[];
   status?: MatrixCellStatus;
   paper_action?: "open_long" | "open_short" | "none";
   lifecycle_state?: "OBSERVED" | "TECHNICAL_CONFIRMED" | "NEWS_CONFIRMED" | "CONFLUENCE_READY" | "RISK_CHECKED" | "PAPER_READY" | "OWNER_APPROVAL" | "PAPER_OPEN" | "BLOCKED" | string;
@@ -1880,7 +1909,7 @@ export type AgentBriefCandidate = {
   final_action?: string;
   actionable?: boolean;
   execution_ready?: boolean;
-  execution_state?: "READY" | "EXPLORATION" | "BLOCKED" | "SUSPENDED";
+  execution_state?: "READY" | "BLOCKED" | "SUSPENDED";
   status?: MatrixCellStatus;
 };
 

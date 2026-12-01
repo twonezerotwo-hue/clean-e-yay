@@ -8,16 +8,25 @@ Açık paper pozisyonlarına arşivdeki GERÇEK günlük getirileri uygular:
 Sonuç günlük zarar sınırıyla (risk_gates.max_daily_loss_pct) kıyaslanır ve
 aşılıyorsa uyarı verir; limit DEĞİŞTİRMEZ, RiskGate'e dokunmaz.
 
+Adlandırılmış senaryolar (config/stress_scenarios_v1.0.yaml: 2008, COVID, 2022 faiz
+şoku, FTX, Ağustos 2024) açık kitaba o dönemin gerçek sembol getirilerini uygular;
+senaryo kaybı en büyük düşüş sınırıyla (max_drawdown_pct), en ters tek gün günlük
+sınırla kıyaslanır. `limit_suggestion` açık kitabın iki sınıra da sığması için
+maruziyet ölçeği ÖNERİR (≤ 1); hiçbir şeyi uygulamaz.
+
 Fiyat yalnız diskten (bar arşivi + OHLCV önbelleği); ağ yok. Arşivi olmayan
 pozisyon rapora girmez ve `unpriced` listesinde görünür (uydurma yok).
 """
 from __future__ import annotations
 
 from datetime import date
+from functools import lru_cache
 from itertools import pairwise
 from typing import Any
 
-from packages.data.registry.loader import load_thresholds
+import yaml
+
+from packages.data.registry.loader import CONFIG_DIR, load_thresholds
 
 _MIN_DAYS = 60
 
@@ -44,10 +53,62 @@ def _tail(losses: list[float], q: float) -> tuple[float, float]:
     return ordered[k - 1], sum(ordered[:k]) / k
 
 
+@lru_cache(maxsize=1)
+def _scenario_table() -> dict[str, dict]:
+    with open(CONFIG_DIR / "stress_scenarios_v1.0.yaml", encoding="utf-8") as fh:
+        return dict((yaml.safe_load(fh) or {}).get("scenarios") or {})
+
+
+def scenarios(book: list[tuple[str, float]], equity: float, *, daily_limit_pct: float,
+              dd_limit_pct: float) -> list[dict[str, Any]]:
+    """Açık kitap (sembol, işaretli USD) her adlandırılmış senaryoda; kayıp % sermaye, pozitif."""
+    out = []
+    for name, sc in _scenario_table().items():
+        shocks = sc.get("shocks") or {}
+        covered = [(s, usd) for s, usd in book if s in shocks]
+        window = sum(-usd * shocks[s]["window_pct"] for s, usd in covered) / equity
+        # her pozisyonun penceredeki kendi en ters günü (long: en kötü, short: en iyi gün)
+        worst_day = sum(-usd * (shocks[s]["worst_day_pct"] if usd > 0 else shocks[s]["best_day_pct"])
+                        for s, usd in covered) / equity
+        out.append({
+            "name": name, "label": sc.get("label", name),
+            "from": str(sc.get("from")), "to": str(sc.get("to")),
+            "covered": sorted({s for s, _ in covered}),
+            "uncovered": sorted({s for s, _ in book if s not in shocks}),
+            "loss_pct": round(window, 3), "worst_day_loss_pct": round(worst_day, 3),
+            "exceeds_drawdown_limit": window > dd_limit_pct,
+            "exceeds_daily_limit": worst_day > daily_limit_pct,
+        })
+    return out
+
+
+def limit_suggestion(cvar99: float | None, scen: list[dict], *, daily_limit_pct: float,
+                     dd_limit_pct: float) -> dict[str, Any]:
+    """Açık kitabın günlük ve düşüş sınırına sığması için maruziyet ölçeği önerisi (≤ 1)."""
+    scales = {}
+    if cvar99 and cvar99 > 0:
+        scales["cvar_99"] = min(1.0, daily_limit_pct / cvar99)
+    worst = max(scen, key=lambda r: r["loss_pct"], default=None)
+    if worst and worst["loss_pct"] > 0:
+        scales[worst["name"]] = min(1.0, dd_limit_pct / worst["loss_pct"])
+    worst_day = max(scen, key=lambda r: r["worst_day_loss_pct"], default=None)
+    if worst_day and worst_day["worst_day_loss_pct"] > 0:
+        scales[worst_day["name"] + ":day"] = min(1.0, daily_limit_pct / worst_day["worst_day_loss_pct"])
+    scale = min(scales.values(), default=1.0)
+    return {
+        "exposure_scale": round(scale, 3),
+        "binding": min(scales, key=scales.__getitem__) if scale < 1.0 else None,
+        "by_limit": {k: round(v, 3) for k, v in scales.items()},
+        "note": ("Öneri: açık kitabı bu ölçeğe indirmek sınırları tarihsel kötü durumda korur; "
+                 "uygulanmaz, karar owner'da." if scale < 1.0 else "Açık kitap iki sınıra da sığıyor."),
+    }
+
+
 def report(state: Any) -> dict[str, Any]:
     th = load_thresholds()
     equity = float(getattr(state, "equity_usd", 0.0) or 0.0)
     limit_pct = float((th.get("risk_gates") or {}).get("max_daily_loss_pct", 0.02)) * 100.0
+    dd_pct = float((th.get("risk_gates") or {}).get("max_drawdown_pct", 0.08)) * 100.0
     positions = list(getattr(state, "open_positions", None) or [])
     exposures: list[tuple[str, float]] = []   # (sembol, işaretli USD maruziyet)
     unpriced: list[str] = []
@@ -65,8 +126,16 @@ def report(state: Any) -> dict[str, Any]:
         "positions": len(positions), "priced": len(exposures), "unpriced": sorted(set(unpriced)),
         "equity_usd": round(equity, 2), "daily_loss_limit_pct": round(limit_pct, 3),
     }
+    book = [(p.symbol, (1.0 if p.side == "long" else -1.0) * float(getattr(p, "size_usd", 0.0) or 0.0))
+            for p in positions]
+    scen = scenarios(book, equity, daily_limit_pct=limit_pct, dd_limit_pct=dd_pct) if positions and equity > 0 else []
+    base["max_drawdown_limit_pct"] = round(dd_pct, 3)
     if not exposures or equity <= 0:
-        return {**base, "status": "NO_EXPOSURE" if not positions else "NO_DATA"}
+        out = {**base, "status": "NO_EXPOSURE" if not positions else "NO_DATA"}
+        if scen:
+            out["scenarios"] = scen
+            out["limit_suggestion"] = limit_suggestion(None, scen, daily_limit_pct=limit_pct, dd_limit_pct=dd_pct)
+        return out
 
     days = sorted(set.intersection(*(set(series[s]) for s, _ in exposures)))
     pnl = [sum(usd * series[s][d] for s, usd in exposures) for d in days]
@@ -92,6 +161,8 @@ def report(state: Any) -> dict[str, Any]:
         "worst_5d_pct": round(max(five), 3),
         "per_position": per_position,
         "exceeds_daily_limit": warn,
+        "scenarios": scen,
+        "limit_suggestion": limit_suggestion(cvar99, scen, daily_limit_pct=limit_pct, dd_limit_pct=dd_pct),
         "note": (
             "Kuyruk kaybı (CVaR 99) günlük zarar sınırını aşıyor: açık kitap tarihsel kötü "
             "günde RiskGate frenine takılır." if warn else
@@ -100,4 +171,4 @@ def report(state: Any) -> dict[str, Any]:
     }
 
 
-__all__ = ["report"]
+__all__ = ["limit_suggestion", "report", "scenarios"]

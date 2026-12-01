@@ -67,8 +67,8 @@ def test_record_atomic_and_latest(store_dir) -> None:
 
     sid = snapshot_store.record(_payload("snap::aaa", "2026-06-13T00:00:01"))
     assert sid == "snap::aaa"
-    # atomik: hiçbir .tmp dosyası kalmaz
-    assert not list(store_dir.glob("*.tmp*"))
+    # tek işlem: yarım kayıt/geçici dosya kalmaz
+    assert not list(store_dir.glob("*.tmp*")) and (store_dir / "snapshots.sqlite").exists()
     assert snapshot_store.count() == 1
     latest = snapshot_store.latest()
     assert latest is not None and latest["snapshot_id"] == "snap::aaa"
@@ -89,13 +89,14 @@ def test_corrupted_file_skipped_no_crash(store_dir) -> None:
     from packages.data import snapshot_store
 
     snapshot_store.record(_payload("snap::good", "2026-06-13T00:00:01"))
-    # daha geç sıralanan bozuk dosya — latest onu atlamalı
+    # klasöre bırakılmış bozuk eski dosya — taşımada atlanır (.bad), crash yok
     store_dir.mkdir(parents=True, exist_ok=True)
     (store_dir / "99999999__snap__bad.json").write_text("{ this is not json",
                                                         encoding="utf-8")
     latest = snapshot_store.latest()  # crash YOK
     assert latest is not None and latest["snapshot_id"] == "snap::good"
     assert snapshot_store.get("snap::bad") is None
+    assert (store_dir / "99999999__snap__bad.bad").exists()
 
 
 def test_record_dedup_same_id(store_dir) -> None:
@@ -238,8 +239,8 @@ def test_replay_status_with_corrupted_only_store(store_dir) -> None:
     r = _client().get("/api/v1/replay/status")
     assert r.status_code == 200
     b = r.json()
-    # dosya var ama okunamıyor → latest None; count dosya sayısını yansıtır (crash yok)
-    assert b["snapshot_count"] == 1
+    # dosya okunamıyor → taşınmaz; latest None, sayım 0 (crash yok)
+    assert b["snapshot_count"] == 0
     assert b["latest_snapshot_id"] is None
 
 
@@ -247,7 +248,24 @@ def test_store_json_is_valid_roundtrip(store_dir) -> None:
     from packages.data import snapshot_store
 
     snapshot_store.record(_payload("snap::aaa", "2026-06-13T00:00:01"))
-    files = list(store_dir.glob("*.json"))
-    assert len(files) == 1
-    parsed = json.loads(files[0].read_text(encoding="utf-8"))
+    assert not list(store_dir.glob("*.json"))                      # dosya değil SQLite
+    parsed = json.loads(json.dumps(snapshot_store.get("snap::aaa")))
     assert parsed["snapshot_id"] == "snap::aaa"
+
+
+def test_legacy_json_files_are_moved_into_sqlite(store_dir) -> None:
+    """st_ts: eski dosya deposu ilk erişimde SQLite'a taşınır; sıra korunur, dosyalar silinir."""
+    from packages.data import snapshot_store
+
+    store_dir.mkdir(parents=True, exist_ok=True)
+    for sid, gen in (("snap::old1", "2026-06-13T00:00:01"), ("snap::old2", "2026-06-13T00:00:02")):
+        name = f"{snapshot_store._ts_key(gen)}__{snapshot_store._safe_id(sid)}.json"
+        (store_dir / name).write_text(json.dumps(_payload(sid, gen)), encoding="utf-8")
+    assert snapshot_store.list_ids() == ["snap::old1", "snap::old2"]
+    assert not list(store_dir.glob("*.json"))
+    snapshot_store.record(_payload("snap::new", "2026-06-13T00:00:03"))
+    assert [d["snapshot_id"] for d in snapshot_store.recent(2)] == ["snap::new", "snap::old2"]
+    from datetime import UTC, datetime
+
+    near = snapshot_store.nearest(datetime(2026, 6, 13, 0, 0, 2, tzinfo=UTC), side="before", max_gap_seconds=60)
+    assert near["snapshot_id"] == "snap::old2"

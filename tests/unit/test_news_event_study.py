@@ -77,15 +77,34 @@ def test_record_dedupes_by_id():
 
 # ── compute ───────────────────────────────────────────────────────────────────
 
-def test_compute_bullish_hit_when_price_rises(patch_bars):
+def test_compute_bullish_in_rising_market_is_not_edge(patch_bars):
+    """N6: hep yükselen piyasada her 'bullish' haber tutar ama piyasa yönünden
+    fazla getiri yoktur → kova NO_EDGE, genel hüküm UNPROVEN."""
     patch_bars(_bars([100, 101, 102, 110]))  # +%10 3 barda, yukarı
     ev = [{"id": "a", "source": "rss", "sentiment": "bullish",
            "ts": datetime(2026, 1, 1, tzinfo=UTC).isoformat(), "symbols": {"BTCUSD": 1.0}}]
     with threshold_override(_CFG):
         t = nes.compute(events=ev * 2)  # n=2 = min
     b = t["buckets"]["rss|bullish"]
-    assert b["n"] == 2 and b["hits"] == 2
-    assert b["avg_dir_return_pct"] > 0 and b["verdict"] == "PREDICTIVE"
+    assert b["n"] == 2 and b["hits"] == 2 and b["avg_dir_return_pct"] > 0
+    assert b["excess_hit_rate"] == 0.0 and b["verdict"] == "NO_EDGE"
+    assert t["global_verdict"] == "UNPROVEN"
+
+
+def test_compute_predictive_when_news_beats_market_drift(patch_bars):
+    """Yükselişten önce 'bullish', düşüşten önce 'bearish': piyasa yönünden fazla
+    getiri var → iki kova da PREDICTIVE, havuzlu hüküm PREDICTIVE."""
+    patch_bars(_bars([100, 101, 102, 110, 110, 105, 100, 90]))
+    t0 = datetime(2026, 1, 1, tzinfo=UTC)
+    ev = ([{"id": "u", "source": "rss", "sentiment": "bullish", "ts": t0.isoformat(),
+            "symbols": {"BTCUSD": 1.0}}] * 2
+          + [{"id": "d", "source": "rss", "sentiment": "bearish", "ts": (t0 + timedelta(days=4)).isoformat(),
+              "symbols": {"BTCUSD": -1.0}}] * 2)
+    with threshold_override(_CFG):
+        t = nes.compute(events=ev)
+    assert t["buckets"]["rss|bullish"]["verdict"] == "PREDICTIVE"
+    assert t["buckets"]["rss|bearish"]["verdict"] == "PREDICTIVE"
+    assert t["pooled"]["n"] == 4 and t["pooled"]["excess_hit_rate"] == 1.0
     assert t["global_verdict"] == "PREDICTIVE"
 
 

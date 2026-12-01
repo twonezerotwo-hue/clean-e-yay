@@ -25,7 +25,7 @@ import urllib.error
 import urllib.request
 from datetime import UTC, datetime
 
-from packages.data.providers import coingecko_auth, quota
+from packages.data.providers import coingecko_auth, connector, quota
 from packages.data.registry import custom_assets
 from packages.data.types import OHLCVBar, Timeframe
 
@@ -74,7 +74,7 @@ def _fetch_prices(cg_id: str, days: int) -> list[tuple[float, float]] | None:
     url = f"{API}/{cg_id}/market_chart?vs_currency=usd&days={days}"
     req = urllib.request.Request(url, headers=coingecko_auth.headers())
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT_SEC) as resp:
+        with connector.urlopen(req, timeout=TIMEOUT_SEC) as resp:
             data = json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         try:

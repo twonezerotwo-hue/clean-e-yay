@@ -30,6 +30,60 @@ def get_external_evidence() -> dict:
     }
 
 
+@router.get("/data/alt")
+def get_alt_data() -> dict:
+    """Duyarlılık ve zincir verisi (src_alt): stablecoin arzı, BTC zincir etkinliği,
+    mempool, Korku/Açgözlülük — kanıt, karara girmez."""
+    from packages.data.providers import alt
+
+    return alt.report()
+
+
+@router.get("/data/reference")
+def get_reference_data() -> dict:
+    """Borsa takvimleri ve kurumsal işlemler (src_ref): vadeli son işlem günleri, ABD/İngiltere
+    tatilleri, hisse/ETF temettü ve bölünmeleri."""
+    from packages.data.providers import reference
+
+    return reference.report()
+
+
+@router.get("/data/fundamentals")
+def get_fundamentals() -> dict:
+    """Şirket ve sektör verisi (src_fund + dp_fund + kh_fund): SEC dosyaları, bilanço
+    sürprizi, FDA, klinik çalışma, federal sözleşme ve yetkisiz temel yön kanıtı."""
+    from packages.data.providers import fundamentals
+
+    return fundamentals.report()
+
+
+@router.get("/data/features/{symbol}")
+def get_features(symbol: str, timeframe: str = "1d", as_of: str | None = None, limit: int = 50) -> dict:
+    """Özellik deposu (dp_features) + zaman serisi deposu (st_ts): kararın kullandığı
+    özelliklerin bar başına geçmişi; ``as_of`` (ISO) o an hesaplanmış olanlarla sınırlar."""
+    from datetime import datetime
+
+    from fastapi import HTTPException
+
+    from packages.data import features, timeseries
+
+    at = None
+    if as_of:
+        try:
+            at = datetime.fromisoformat(as_of)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail="as_of ISO tarih olmalı") from exc
+    sym = symbol.strip().upper()
+    return {
+        "symbol": sym,
+        "timeframe": timeframe,
+        "version": features.version(),
+        "as_of": at.isoformat() if at else None,
+        "rows": timeseries.get_features(sym, timeframe, as_of=at, limit=max(1, min(limit, 500))),
+        "store": timeseries.stats(),
+    }
+
+
 @router.get("/data/snapshot")
 def get_snapshot() -> dict:
     snap = get_cached_snapshot()
@@ -53,6 +107,7 @@ def get_snapshot() -> dict:
                 "status": p.status,
                 "error": p.error,
                 "fallback": p.fallback,
+                "unit": p.unit,
             }
             for p in snap.prices
         ],
@@ -200,6 +255,7 @@ def get_snapshot() -> dict:
                 "headline_id": c.headline_id,
                 "event_type": c.event_type,
                 "surprise_level": c.surprise_level,
+                "surprise_kind": c.surprise_kind,
                 "affected_assets": list(c.affected_assets),
                 "affected_timeframes": list(c.affected_timeframes),
                 "timeframe_bias": c.timeframe_bias,

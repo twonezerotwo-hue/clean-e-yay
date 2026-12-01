@@ -29,11 +29,14 @@ const SIGNAL_TR: Record<string, string> = {
   bollinger_fade: "Bollinger dokunuşu",
   candle_rejection: "Mum formasyonu",
   regime_gate: "Piyasa havası (60g yön)",
+  volume_thrust: "Hacim itkisi",
+  obv_trend: "OBV eğilimi",
+  fib_retracement: "Fibonacci geri çekilme",
 };
 
 const TF_ORDER = ["15m", "1h", "4h", "1d"];
 
-function SignalChip({ name, row }: { name: string; row: SubsignalRow }) {
+function SignalChip({ name, row, muted }: { name: string; row: SubsignalRow; muted?: boolean }) {
   const v = VERDICT[row.verdict] ?? VERDICT.INSUFFICIENT;
   // Eski (v1) artifact'ta v2 alanları olmayabilir — panel çökmez, 0 gösterir;
   // worker bir sonraki koşuda v2 ile yeniden üretir (engine kontrolü).
@@ -56,6 +59,14 @@ function SignalChip({ name, row }: { name: string; row: SubsignalRow }) {
         <span className={`rounded px-1 py-0.5 text-[9px] font-bold uppercase tracking-wide ${v.chip}`}>
           {v.label}
         </span>
+        {muted ? (
+          <span
+            className="rounded bg-white/10 px-1 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white/60"
+            title="Owner onayıyla susturuldu: karne ölçmeye devam eder, oy almaz."
+          >
+            SUSTURULDU
+          </span>
+        ) : null}
       </span>
     </div>
   );
@@ -94,6 +105,13 @@ export function SubsignalScorecardPanel() {
         Her sinyal her zaman diliminde ayrı ölçülür. <strong className="text-white/75">KANITLI</strong> damgası üç
         şart ister: yeterli örnek + &quot;hep aynı yöne oyna&quot; taban çizgisini geçmek + iki ayrı dönemde tutarlılık.
         Veri arşivi büyüdükçe karne haftalık tazelenir.
+        {d?.muted && Object.values(d.muted).some((names) => names.length > 0) ? (
+          <>
+            {" "}
+            <strong className="text-white/75">SUSTURULDU</strong> işaretli sinyaller ters çalıştığı için owner onayıyla
+            oy almaz{d.muted_approved_at ? ` (${d.muted_approved_at})` : ""}; ölçülmeye devam eder.
+          </>
+        ) : null}
       </p>
 
       {hasData ? (
@@ -113,7 +131,7 @@ export function SubsignalScorecardPanel() {
                 </div>
                 <div className="flex flex-col gap-1">
                   {rows.map(([name, row]) => (
-                    <SignalChip key={name} name={name} row={row} />
+                    <SignalChip key={name} name={name} row={row} muted={(d?.muted?.[tf] ?? []).includes(name)} />
                   ))}
                 </div>
               </div>

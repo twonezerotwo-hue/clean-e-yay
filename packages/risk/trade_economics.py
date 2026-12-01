@@ -11,7 +11,6 @@ tetiklenmez). Eksik/geçersiz seviye = diagnostic BLOCK, asla uydurma `allow`.
 """
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass, field
 
 from packages.data.registry.loader import load_thresholds
@@ -153,6 +152,9 @@ def evaluate_trade(
 #  - Doğal hedef ATR tabanından KISA ise: rr_floor_met=False (sinyal yetersiz)
 #  - Doğal hedef ATR tavanından UZAK ise: ATR tavanı kullanılır (yapı zorlanmaz)
 #  - Aksi halde: doğal hedef kullanılır
+# Fiyat seviyeleri (sl, tp, sl_distance) YUVARLANMAZ: round(x, 4) DODO (0,04 $) gibi düşük
+# fiyatlı varlıkta hedef/stop oranını bozuyor, 0,001 $ altında long hedefini girişin altına
+# düşürüyordu (21 Kasım 2026, revizyon grubu 2 F3). Yalnız oran (rr) yuvarlanır.
 @dataclass(frozen=True)
 class AdaptiveTargets:
     sl: float
@@ -257,13 +259,13 @@ def compute_adaptive_targets(
 
     rr = abs(tp - entry) / sl_distance
     return AdaptiveTargets(
-        sl=round(sl, 4),
-        tp=round(tp, 4),
+        sl=sl,
+        tp=tp,
         rr=round(rr, 4),
         sl_basis="atr",
         tp_basis=tp_basis,
         rr_floor_met=rr >= min_rr,
-        sl_distance=round(sl_distance, 4),
+        sl_distance=sl_distance,
         notes=notes,
     )
 
@@ -323,13 +325,13 @@ def compute_fixed_targets(
     sl_distance = abs(entry - sl)
     rr = abs(tp - entry) / sl_distance if sl_distance > 0 else 0.0
     return AdaptiveTargets(
-        sl=round(sl, 4),
-        tp=round(tp, 4),
+        sl=sl,
+        tp=tp,
         rr=round(rr, 4),
         sl_basis="fixed_pct",
         tp_basis="fixed_rr",
         rr_floor_met=True,  # tasarımca sabit RR — floor kavramı yok
-        sl_distance=round(sl_distance, 4),
+        sl_distance=sl_distance,
         notes=notes,
     )
 
@@ -395,21 +397,10 @@ def _tf_params(timeframe: str) -> dict[str, float]:
     return params
 
 
-def trail_autotune_enabled() -> bool:
-    """CP4 slice 3 — öğrenilen per-TF trailing çarpanı flag'i. Default OFF → açılış
-    trailing'i birebir tier.trail_distance (bayt-aynı). AÇIK iken `tf_trail_mult`
-    store override'ı uygulanır (EXIT_EARLY öğrenmesi → trailing gevşer)."""
-    return os.environ.get("TF_TARGET_TRAIL_AUTOTUNE", "0").strip().lower() not in {
-        "0", "false", "no", "off", ""
-    }
-
-
 def tf_trail_mult(timeframe: str) -> float:
-    """Per-TF trailing-mesafesi çarpanı (öğrenilen). Flag OFF veya override yok →
+    """Per-TF trailing-mesafesi çarpanı (öğrenilen). Override yok →
     1.0 (nötr; tier.trail_distance değişmez). Açılış yolu: trail_distance =
     tier.trail_distance * tf_trail_mult(tf). Store bozuk → 1.0 (bozulma yok)."""
-    if not trail_autotune_enabled():
-        return 1.0
     try:
         from packages.learning import tf_target_store
         override = (tf_target_store.active_overrides() or {}).get(timeframe) or {}
@@ -530,13 +521,13 @@ def compute_tf_targets(
         rr = abs(tp - entry) / sl_distance if sl_distance > 0 else 0.0
 
     return AdaptiveTargets(
-        sl=round(sl, 4),
-        tp=round(tp, 4),
+        sl=sl,
+        tp=tp,
         rr=round(rr, 4),
         sl_basis=basis,
         tp_basis="tf_rr",
         rr_floor_met=True,  # tasarımca TF rr config'ten geliyor — floor kavramı yok
-        sl_distance=round(sl_distance, 4),
+        sl_distance=sl_distance,
         notes=notes,
     )
 
@@ -601,10 +592,10 @@ def compute_structural_targets(
     elif raw_pct > cap:
         notes.append(f"clamped_to_cap({cap})")
     return AdaptiveTargets(
-        sl=round(sl, 4), tp=round(tp, 4), rr=round(rr, 4),
+        sl=sl, tp=tp, rr=round(rr, 4),
         sl_basis="structural", tp_basis="structural_rr",
         rr_floor_met=rr >= load_economics_config().min_rr,
-        sl_distance=round(sl_distance, 4), notes=notes,
+        sl_distance=sl_distance, notes=notes,
     )
 
 

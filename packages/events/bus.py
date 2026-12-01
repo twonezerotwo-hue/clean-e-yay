@@ -10,6 +10,9 @@ Tasarım kararları:
   tetiklediğinde, asyncio.Queue.put_nowait kararsız davranıyor (Windows'ta
   process'i kilitleyebiliyor — pratikte gözlendi).
 - Loop yoksa (test, salt-sync ortam) publish sessizce no-op.
+- dp_bus: her olay önce kalıcı günlüğe yazılır (packages/events/log.py) ve kimlik
+  alır; aynı ``key`` ile ikinci yayın dağıtılmaz. Günlük yazılamazsa olay yine
+  canlı abonelere gider (yayın asla kırılmaz).
 """
 from __future__ import annotations
 
@@ -27,6 +30,7 @@ class Event:
     type: str
     payload: dict[str, Any] = field(default_factory=dict)
     ts: float = field(default_factory=time.time)
+    id: int | None = None
 
 
 class _Sub:
@@ -55,10 +59,25 @@ class EventBus:
     def subscriber_count(self) -> int:
         return len(self._subs)
 
-    def publish(self, type: str, payload: dict[str, Any] | None = None) -> None:
+    def publish(self, type: str, payload: dict[str, Any] | None = None, key: str | None = None) -> None:
+        evt = Event(type=type, payload=payload or {})
+        try:
+            from packages.events import log as event_log
+
+            rec = event_log.append(type, evt.payload, key=key)
+            if rec is None:
+                return  # aynı olay daha önce yayımlandı — iki kez işlenmez
+            evt.id = rec["id"]
+        except Exception:
+            _log.debug("event log append failed", exc_info=True)
+        try:  # Web Push (ui_voice): telefon bildirimi; olay bir kez yazıldıysa
+            from packages.notifications import webpush
+
+            webpush.on_event(type, evt.payload)
+        except Exception:
+            _log.debug("web push failed", exc_info=True)
         if not self._subs:
             return
-        evt = Event(type=type, payload=payload or {})
         for sub in list(self._subs):
             self._deliver(sub, evt)
 

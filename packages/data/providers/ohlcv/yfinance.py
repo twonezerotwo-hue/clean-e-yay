@@ -14,6 +14,7 @@ import urllib.parse
 import urllib.request
 from datetime import UTC, datetime
 
+from packages.data.providers import connector
 from packages.data.registry import custom_assets
 from packages.data.types import OHLCVBar, Timeframe
 
@@ -80,7 +81,7 @@ def get_bars(symbol: str, timeframe: Timeframe) -> list[OHLCVBar] | None:
 def _get_json(url: str) -> dict | None:
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 clean-e-yay/0.1"})
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT_SEC) as resp:
+        with connector.urlopen(req, timeout=TIMEOUT_SEC) as resp:
             return json.loads(resp.read().decode("utf-8"))
     except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError):
         return None
@@ -104,6 +105,10 @@ def _parse_bars(result: dict, symbol: str, timeframe: Timeframe) -> list[OHLCVBa
         except (KeyError, IndexError, TypeError):
             continue
         if None in (o, h, lo, c):
+            continue
+        # Yahoo bazen dip > açılış/kapanış ya da tepe < açılış/kapanış olan mum verir;
+        # düzeltilmez (uydurma yok), atılır.
+        if not (lo <= min(o, c) and max(o, c) <= h):
             continue
         vol = None
         try:

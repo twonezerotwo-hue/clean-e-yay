@@ -206,6 +206,10 @@ def test_decision_correlation_cap_returns_hold(fresh_env, monkeypatch) -> None:
 
 
 def test_decision_correlation_reduces_size(fresh_env, monkeypatch) -> None:
+    # Bu test korelasyon boyutlamasını yalıtır; 20.000 $'lık stopsuz test pozisyonu portföy
+    # risk bütçesini (kh_size) doldurmasın.
+    from packages.decision import portfolio as _pf
+    monkeypatch.setattr(_pf, "risk_budget_factor", lambda *a, **k: 1.0)
     from packages.decision import engine as dec
     from packages.risk.engine import RiskDecision
 
@@ -229,6 +233,10 @@ def test_decision_correlation_reduces_size(fresh_env, monkeypatch) -> None:
 
 
 def test_decision_hedge_keeps_full_size(fresh_env, monkeypatch) -> None:
+    # Bu test korelasyon boyutlamasını yalıtır; 20.000 $'lık stopsuz test pozisyonu portföy
+    # risk bütçesini (kh_size) doldurmasın.
+    from packages.decision import portfolio as _pf
+    monkeypatch.setattr(_pf, "risk_budget_factor", lambda *a, **k: 1.0)
     from packages.decision import engine as dec
     from packages.risk.engine import RiskDecision
 

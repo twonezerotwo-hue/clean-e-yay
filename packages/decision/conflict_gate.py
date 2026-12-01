@@ -54,6 +54,22 @@ class GateResult:
 _INERT = GateResult(route="open", effective_multiplier=1.0)
 
 
+def fail_closed_verdicts(symbols) -> dict[str, dict]:
+    """Ön hesap (ajan zinciri → setup_conflict) hata verdiğinde her sembol için
+    BLOCKED verdict'i. Profil zaman diliminden çözülür (setup NO_TRADE): sert
+    kapılı profillerde (HARD, HARD_MANUAL, SOFT_PLUS) o tur yeni açılış olmaz, SOFT
+    küçültür, OFF profil etkilenmez. Yalnız kısıtlar (29 Kasım 2026 öncesi hata
+    turunda kapı boş kalıyor ve hiçbir adayı durdurmuyordu)."""
+    return {
+        str(symbol): {
+            "setup_type": "NO_TRADE",
+            "conflict_final_action": conflict_resolver.BLOCKED,
+            "precompute_failed": True,
+        }
+        for symbol in symbols
+    }
+
+
 def evaluate(
     *,
     trade_profile: str | None,

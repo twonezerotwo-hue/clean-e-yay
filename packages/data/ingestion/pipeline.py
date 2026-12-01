@@ -141,6 +141,16 @@ def _regime_macro_missing(prices: list[PriceQuote]) -> list[str]:
     )
 
 
+def _macro_archive_stale_warning() -> str | None:
+    """DXY/US10Y arşivi bayatsa görünür uyarı (fundamental + rejim Likidite düşer)."""
+    from packages.data.providers.rotation import macro_liquidity
+
+    reading = macro_liquidity.read()
+    if reading.status != macro_liquidity.STALE:
+        return None
+    return f"macro_archive_stale: DXY/US10Y son ortak gün {reading.as_of}"
+
+
 def _latest_timestamp(items: list[object], attribute: str = "ts") -> datetime | None:
     values = [getattr(item, attribute, None) for item in items]
     values = [value for value in values if isinstance(value, datetime)]
@@ -201,6 +211,23 @@ def _domain_provenance(
     return {"status": "UNKNOWN", "as_of": None}
 
 
+_LAST_PARTS: dict[str, float] = {}
+_PARTS_LOCK = threading.Lock()
+
+
+def _set_last_parts(parts: dict[str, float]) -> None:
+    global _LAST_PARTS
+    with _PARTS_LOCK:
+        _LAST_PARTS = dict(parts)
+
+
+def last_snapshot_parts() -> dict[str, float]:
+    """Bu süreçteki son snapshot'ın parça süreleri (sn): fiyat, haber, takvim, makro,
+    rotasyon, türev (paralel; her biri kendi duvar süresi) ve teknik (seri)."""
+    with _PARTS_LOCK:
+        return dict(_LAST_PARTS)
+
+
 def build_snapshot(symbols: list[str] | None = None) -> MarketSnapshot:
     # Taze okunur (modül-seviyesi DEFAULT_SYMBOLS/MULTI_TF_SYMBOLS DEĞİL) —
     # kullanıcı runtime'da custom trade asset eklerse bir sonraki snapshot'ta
@@ -213,32 +240,50 @@ def build_snapshot(symbols: list[str] | None = None) -> MarketSnapshot:
     # Bağımsız ağ çağrılarını PARALEL çalıştır — seri toplam (~40s, provider'lar
     # yavaşken) yerine en yavaş çağrı kadar (~max). Her provider kendi HTTP
     # timeout'unu (4-8s) zaten uygular; havuz yalnızca eşzamanlılık ekler.
+    parts: dict[str, float] = {}
+
+    def _timed(name, fn, *args, **kwargs):
+        t_part = time.perf_counter()
+        try:
+            return fn(*args, **kwargs)
+        finally:
+            parts[name] = round(time.perf_counter() - t_part, 3)
+
     with ThreadPoolExecutor(max_workers=6) as _ex:
-        _f_prices = _ex.submit(price_provider.get_quotes, syms)
+        _f_prices = _ex.submit(_timed, "prices", price_provider.get_quotes, syms)
         # Foreign-affairs coverage is part of the world-state input, not only
         # a UI wall.  Keep a bounded but materially wider window so a fresh
         # US/Iran/China/Russia/Israel statement cannot be pushed out by market
         # headlines before causal + technical confluence is evaluated.
-        _f_news = _ex.submit(news_provider.list_headlines, 48)
-        _f_cal = _ex.submit(cal_provider.list_catalysts, 8)
-        _f_macro = _ex.submit(macro_provider.list_releases, now=now)
-        _f_rot = _ex.submit(rot_provider.get_rotation)
+        _f_news = _ex.submit(_timed, "news", news_provider.list_headlines, 48)
+        _f_cal = _ex.submit(_timed, "calendar", cal_provider.list_catalysts, 8)
+        _f_macro = _ex.submit(_timed, "macro", macro_provider.list_releases, now=now)
+        _f_rot = _ex.submit(_timed, "rotation", rot_provider.get_rotation)
         _f_deriv = _ex.submit(
-            deriv_provider.get_derivatives,
+            _timed, "derivatives", deriv_provider.get_derivatives,
             [s for s in syms if s in deriv_provider.CRYPTO_SYMBOLS],
         )
-        prices = _f_prices.result()
+        # dp_norm: bütün kaynakların fiyatı tek adımda normalleşir (sembol, UTC, sonlu fiyat, birim).
+        from packages.data import normalize
+
+        prices = normalize.quotes(_f_prices.result())
         headlines = _f_news.result()
         catalysts = _f_cal.result()
         macro_releases = _f_macro.result()
         rotation = _f_rot.result()
         derivatives = _f_deriv.result()
 
-    # T1 — gerçek OHLCV'den multi-TF technicals (disk cache — hızlı, seri).
-    technicals_by_tf = {
-        s: {tf: tech_provider.get_snapshot(s, tf) for tf in TIMEFRAMES}
-        for s in tf_syms
-    }
+    # T1 — gerçek OHLCV'den multi-TF technicals. Semboller paralel (6'lık havuz), bir
+    # sembolün zaman dilimleri sırayla: aynı sembolün önbellek ve arşiv dosyalarına tek iş
+    # parçacığı yazar (4h, 1h barlarından türetilir). 28 Kasım 2026'ya dek 80 çağrının
+    # tamamı sıradaydı (p95 15 sn); sonuç ve sıra aynı.
+    t_tech = time.perf_counter()
+
+    def _technicals_for(symbol: str) -> dict[str, TechnicalSnapshot]:
+        return {tf: tech_provider.get_snapshot(symbol, tf) for tf in TIMEFRAMES}
+
+    with ThreadPoolExecutor(max_workers=6) as _ex:
+        technicals_by_tf = dict(zip(tf_syms, _ex.map(_technicals_for, tf_syms), strict=True))
     technicals = {
         s: (
             technicals_by_tf[s]["1d"]
@@ -247,6 +292,8 @@ def build_snapshot(symbols: list[str] | None = None) -> MarketSnapshot:
         )
         for s in syms
     }
+    parts["technical"] = round(time.perf_counter() - t_tech, 3)
+    _set_last_parts(parts)
     # Giriş kalitesi v2: mode=off → atlanır (sıfır maliyet, bayt-aynı). shadow/active →
     # aynı önbellekli barlardan yön-bağımsız bağlam; hücre hatası kararı düşürmez.
     entry_contexts = _build_entry_contexts(tf_syms)
@@ -331,6 +378,9 @@ def build_snapshot(symbols: list[str] | None = None) -> MarketSnapshot:
     missing_macro = _regime_macro_missing(prices)
     if missing_macro:
         warnings.append("macro_data_missing: " + ", ".join(missing_macro))
+    macro_stale = _macro_archive_stale_warning()
+    if macro_stale:
+        warnings.append(macro_stale)
     degraded_deriv = [s for s, d in derivatives.items() if d.status == "DEGRADED"]
     if degraded_deriv:
         warnings.append("derivatives_degraded: " + ", ".join(sorted(degraded_deriv)))

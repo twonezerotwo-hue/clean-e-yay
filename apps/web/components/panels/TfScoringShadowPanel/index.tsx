@@ -6,10 +6,10 @@ import { LoadingState } from "@/components/shell/LoadingState";
 import { useTfScoringShadow } from "@/lib/queries/hooks";
 import type { TfScoringShadowSymbol, TfScoringShadowView } from "@/types/uncontracted";
 
-// Teknik oyun CANLI kaynağı (2026-07-12 owner kararı): sembol başına hava
-// (UP/DOWN + verimlilik), rejim-anahtarlı konuşan TF'te v4 owner formülü yönü
-// (CANLI, rozet) ve touche_backup yedeğinin yönü (v4 çekimserse o konuşur).
-// Frontend HESAP YAPMAZ; consensus._touche_shadow aynı artifact'ı okur.
+// v4 teknik yönü (gölge; 31 Ekim 2026'dan beri canlı karara girmez): sembol başına hava
+// (UP/DOWN + verimlilik), rejim-anahtarlı konuşan TF'te v4 owner formülü yönü (rozet) ve
+// touche_backup yedeğinin yönü (v4 çekimserse o). Canlı teknik oy zemin motorundadır;
+// kıyas yarış karnesinde. Frontend HESAP YAPMAZ.
 
 const BIAS: Record<string, { label: string; cls: string }> = {
   BULLISH: { label: "YUKARI", cls: "bg-signal-up/20 text-signal-up" },
@@ -48,7 +48,7 @@ function Row({ sym, r }: { sym: string; r: TfScoringShadowSymbol }) {
         <span className="font-mono text-[10px] tabular-nums text-white/40" title="yedek (touche_backup)">
           ydk {fmtDir(r.direction_backup)}
         </span>
-        <span className="font-mono text-[10px] tabular-nums text-white/60" title="v4 owner formülü (CANLI)">
+        <span className="font-mono text-[10px] tabular-nums text-white/60" title="v4 owner formülü (gölge)">
           v4 {fmtDir(r.direction_v4)}
         </span>
         <span className={`rounded px-1 py-0.5 text-[9px] font-bold uppercase tracking-wide ${bias.cls}`}>
@@ -87,7 +87,7 @@ export function TfScoringShadowPanel() {
     <PanelFrame id="tf_scoring_shadow">
       <PanelHeader
         title="Teknik Oy Kaynağı"
-        subtitle="v4 owner formülü CANLI — çekimserse yedek konuşur"
+        subtitle="v4 owner formülü (gölge) — canlı oy zemin motorunda"
         actions={
           d?.generated_at ? (
             <span className="text-[10px] uppercase tracking-wide text-white/35">
@@ -101,10 +101,10 @@ export function TfScoringShadowPanel() {
       />
       <p className="mb-2 rounded border border-white/10 bg-white/[0.02] px-2 py-1 text-[11px] leading-5 text-white/55">
         Önce havaya bakar: <strong className="text-white/75">yükselişte günlük</strong> konuşur,
-        {" "}<strong className="text-white/75">düşüşte 4 saatlik</strong>. O TF&apos;te canlı teknik
-        oy <strong className="text-white/75">v4 owner formülünden</strong> gelir; v4 çekimserse
-        {" "}<strong className="text-white/75">yedek motor</strong> (kanıtlı-sinyal yolu) devralır,
-        o da yoksa zemin motor. Rozet konuşan yönü gösterir.
+        {" "}<strong className="text-white/75">düşüşte 4 saatlik</strong>. O TF&apos;te
+        {" "}<strong className="text-white/75">v4 owner formülü</strong> yön önerir; v4 çekimserse
+        {" "}<strong className="text-white/75">yedek motor</strong> devralır. Bu yön 31 Ekim 2026&apos;dan
+        beri canlı karara girmez: canlı teknik oy zemin motorundandır, kıyas yarış karnesinde.
       </p>
       <p className="mb-2 rounded border border-amber-400/20 bg-amber-400/[0.05] px-2 py-1 text-[10px] leading-4 text-amber-200/75">
         v4 ve yedek yönleri zıt olduğunda satır <strong>sapma</strong> olarak

@@ -89,4 +89,13 @@ export const qk = {
   agentBriefing: ["agent", "briefing"] as const,
   liquidityRotation: ["liquidity", "rotation"] as const,
   pendingOrders: ["paper-trading", "orders"] as const,
+  manualReady: ["paper-trading", "manual-ready"] as const,
+  decisionChain: (symbol: string) => ["decision", "chain", symbol] as const,
+  riskProfile: ["risk", "profile"] as const,
+  adminRegistry: ["system", "registry", "admin"] as const,
+  championReplay: ["learning", "champion-replay"] as const,
+  altData: ["data", "alt"] as const,
+  referenceData: ["data", "reference"] as const,
+  fundamentals: ["data", "fundamentals"] as const,
+  observability: ["system", "observability"] as const,
 };

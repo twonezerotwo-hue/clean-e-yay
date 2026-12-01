@@ -1,9 +1,9 @@
-"""tf_scoring üretici — CANLI touche'un yön kaynağı (v4 birincil + backup yedek).
+"""tf_scoring üretici — v4 (owner formülü) ve yedek motorun yönü (GÖLGE).
 
-Owner kararı (2026-07-12): canlı teknik oy = tf_scoring_v4 (owner birleşik
-formülü); v4 çekimserse touche_backup (v2 rejim-anahtarlı motor) konuşur; ikisi
-de yoksa consensus zemin teknik motora düşer. Bu modül her cycle iki yönü de
-hesaplayıp artifact'a yazar; canlı `consensus.engine._touche_shadow` oradan okur.
+12 Temmuz 2026'da canlı teknik oy v4 olmuştu; 31 Ekim 2026'da (b07de72) canlı yol zemin
+motoruna döndü, v4 o günden beri karara girmiyor. Bu modül her cycle iki yönü hesaplayıp
+artifact'a yazar; tek okuru teknik oy yarışıdır (tf_scoring_race: v4 ↔ canlı oy ↔ piyasa
+yönü ↔ plasebo). v4'ü canlıya almak owner kararı (karar çekirdeği).
 
 Her sembol için, rejim-anahtarlı konuşan TF'te (UP→1d, DOWN→4h):
 - `direction_v4`     = owner birleşik formülü (elliott+trend+bölge+kapılı-
@@ -12,11 +12,9 @@ Her sembol için, rejim-anahtarlı konuşan TF'te (UP→1d, DOWN→4h):
   ağırlıklarıyla (2026-07-06→12 arası canlı motordu; kanıtı en derin yedek).
 
 Sözleşme:
-- Flag `TF_SCORING_V2_SHADOW` (env, tarihsel ad — iki ortamda senkron,
-  yeniden adlandırılmaz). OFF → üretim durur; canlı touche artifact bayatlayınca
-  (3 saat) zemin motora düşer — sessiz kırılma yok, kademeli düşüş.
-- Import lazy: flag kapalıyken skorlama bağımlılıkları yüklenmez.
-- Bar arşivi (BAR_HISTORY_ENABLED) varsa birleşik pencere kullanılır.
+- İki ortamda da her koşuda üretilir (28 Kasım 2026'ya dek TF_SCORING_V2_SHADOW
+  bayrağıyla yalnız yerelde açıktı).
+- Bar arşivi (her zaman açık) ile birleşik pencere kullanılır.
 - ASLA raise etmez; her sembol izole (biri patlarsa diğerleri sürer).
 """
 from __future__ import annotations
@@ -28,17 +26,11 @@ from pathlib import Path
 
 from packages.ops.store import write_text_atomic
 
-FLAG = "TF_SCORING_V2_SHADOW"
-_ENV_TRUE = frozenset({"1", "true", "yes", "on"})
 _ART = "data/runtime/tf_scoring_v2_shadow.json"
 _MIN_BARS = 210  # ema200 + pay (karneyle aynı ısınma)
 
 # Rejim → konuşma hakkı olan DIRECTION TF'i (v2.regime_directed ile aynı eşleme).
 _SPEAKER = {"UP": "1d", "DOWN": "4h"}
-
-
-def enabled() -> bool:
-    return os.environ.get(FLAG, "").strip().lower() in _ENV_TRUE
 
 
 def artifact_path() -> Path:
@@ -167,11 +159,9 @@ def run() -> dict:
     """Worker-adımı: flag AÇIKSA v4+backup yönlerini üret + artifact yaz; KAPALI
     → no-op (canlı touche 3 saat içinde zemine düşer — kademeli, sessiz kırılma
     yok). Ucuz (sembol başına anlık hesap; per-bar döngü yok)."""
-    if not enabled():
-        return {"status": "DISABLED"}
     rep = analyze()
     _write(rep)
     return {"status": "OK", "symbols_scored": rep["symbols_scored"]}
 
 
-__all__ = ["FLAG", "analyze", "artifact_path", "enabled", "run"]
+__all__ = ["analyze", "artifact_path", "run"]

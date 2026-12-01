@@ -183,6 +183,36 @@ sources:
     decision_usage: simulation_only
     fallback_to_mock: false
 
+  # ─── Yedek fiyat zinciri (birincil düşerse sırayla) ─────────────
+  # packages/data/providers/price/__init__.py _FALLBACK_CHAIN. Anahtar yoksa
+  # kaynak 'disabled'; AWS'de anahtarlar GitHub sırrından yazılır (2026-11-23).
+  - id: price_fallback_twelvedata
+    kind: price
+    asset: "BTCUSD, ETHUSD, XAUUSD, XAGUSD"
+    fetcher: twelvedata
+    role: fallback
+    cadence_sec: 60
+    decision_usage: verified_required
+    fallback_to_mock: false
+
+  - id: price_fallback_alphavantage
+    kind: price
+    asset: "BTCUSD, ETHUSD, XAUUSD, XAGUSD"
+    fetcher: alphavantage
+    role: fallback
+    cadence_sec: 900
+    decision_usage: verified_required
+    fallback_to_mock: false
+
+  - id: price_fallback_finnhub
+    kind: price
+    asset: "BTCUSD, ETHUSD"
+    fetcher: finnhub
+    role: fallback
+    cadence_sec: 60
+    decision_usage: verified_required
+    fallback_to_mock: false
+
   # ─── Teknik bar sağlayıcıları ─────────────────────────────────
   # Kraken yalnızca BTC/ETH için herkese açık, salt-okunur birincil canlı
   # kaynaktır. CoinGecko, Kraken başarısız olduğunda ikincil kaynaktır.
@@ -285,20 +315,29 @@ sources:
     decision_usage: analytics_only
     feed_registry: packages/data/providers/news/rss.py:GEO_FEEDS
 
-  # Public HTML calendar observer.  Rows are unverified consensus evidence;
-  # the existing YAML/official calendar remains the only verified event source.
-  - id: economic_calendar_investing_web
+  # Benzinga haber API'si (owner anahtarı, 2026-11-13). Anahtar yoksa kapalı.
+  - id: news_benzinga
+    kind: news
+    fetcher: benzinga
+    cadence_sec: 60
+    decision_usage: analytics_only
+    fallback_to_mock: false
+
+  # Public weekly calendar JSON (consensus/expected values).  Rows are unverified
+  # evidence; the YAML/official calendar remains the only verified event source.
+  # Replaced the Investing page (HTTP 403 to this host) on 2026-11-25.
+  - id: economic_calendar_public_consensus
     kind: calendar
-    fetcher: investing_web_calendar
-    cadence_sec: 900
+    fetcher: forexfactory_calendar
+    cadence_sec: 3600
     decision_usage: shadow_only
     fallback_to_mock: false
 
   - id: macro_extended_web_shadow
     kind: macro
     asset: "ADP, ISM PMI, Durable Goods Orders, FOMC statements"
-    fetcher: investing_web_calendar_plus_news
-    cadence_sec: 900
+    fetcher: forexfactory_calendar_plus_news
+    cadence_sec: 3600
     decision_usage: shadow_only
     fallback_to_mock: false
 
@@ -342,6 +381,97 @@ sources:
     decision_usage: shadow_only
     fallback_to_mock: false
 
+  # ── Yeni veri kaynakları (1 Aralık 2026) — kanıt; karara girmez ──
+  - id: alt_stablecoins_defillama
+    kind: sentiment
+    asset: "USD stablecoin arzı"
+    fetcher: defillama
+    cadence_sec: 21600
+    decision_usage: analytics_only
+    role: evidence
+    fallback_to_mock: false
+
+  - id: alt_btc_onchain_blockchain_com
+    kind: onchain
+    asset: "BTC günlük işlem, hash oranı"
+    fetcher: blockchain_com
+    cadence_sec: 3600
+    decision_usage: analytics_only
+    role: evidence
+    fallback_to_mock: false
+
+  - id: alt_btc_mempool_space
+    kind: onchain
+    asset: "BTC mempool, ücretler"
+    fetcher: mempool_space
+    cadence_sec: 900
+    decision_usage: analytics_only
+    role: evidence
+    fallback_to_mock: false
+
+  - id: alt_fear_greed_alternative_me
+    kind: sentiment
+    asset: "Kripto Korku/Açgözlülük"
+    fetcher: alternative_me
+    cadence_sec: 21600
+    decision_usage: analytics_only
+    role: evidence
+    fallback_to_mock: false
+
+  - id: ref_corporate_actions_yahoo
+    kind: reference
+    asset: "Hisse/ETF temettü ve bölünme"
+    fetcher: yfinance
+    cadence_sec: 86400
+    decision_usage: analytics_only
+    role: evidence
+    fallback_to_mock: false
+
+  - id: fund_sec_edgar
+    kind: fundamentals
+    asset: "SEC dosyaları, sektör kodu"
+    fetcher: sec_edgar
+    cadence_sec: 43200
+    decision_usage: analytics_only
+    role: evidence
+    fallback_to_mock: false
+
+  - id: fund_earnings_finnhub
+    kind: fundamentals
+    asset: "Bilanço tarihi, beklenti, gerçekleşen"
+    fetcher: finnhub
+    cadence_sec: 43200
+    decision_usage: analytics_only
+    role: evidence
+    fallback_to_mock: false
+
+  - id: fund_openfda
+    kind: fundamentals
+    asset: "FDA cihaz izinleri ve ilaç kararları"
+    fetcher: openfda
+    cadence_sec: 86400
+    decision_usage: analytics_only
+    role: evidence
+    fallback_to_mock: false
+
+  - id: fund_clinicaltrials_gov
+    kind: fundamentals
+    asset: "Klinik çalışma durumu ve sonuçları"
+    fetcher: clinicaltrials_gov
+    cadence_sec: 86400
+    decision_usage: analytics_only
+    role: evidence
+    fallback_to_mock: false
+
+  - id: fund_usaspending
+    kind: fundamentals
+    asset: "Federal sözleşmeler"
+    fetcher: usaspending
+    cadence_sec: 604800
+    decision_usage: analytics_only
+    role: evidence
+    fallback_to_mock: false
+
 # Runtime ile registry arasında sessiz kopma olmaması için makine-okunur
 # envanter. Count değerleri testte provider modüllerinden doğrulanır.
 runtime_inventory:
@@ -350,7 +480,7 @@ runtime_inventory:
       count: 23
       registry: packages/data/providers/news/rss.py:MARKET_FEEDS
     geo_rss:
-      count: 12
+      count: 16
       registry: packages/data/providers/news/rss.py:GEO_FEEDS
     discovery_topic_feeds:
       count: 8

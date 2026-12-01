@@ -49,7 +49,7 @@ SPECS: tuple[Spec, ...] = (
     Spec("PCE_YOY", "PCEPI", "US PCE Price Index (YoY)", "yoy", "percent", 1.0, False, (15, 40), 0.2, ("pce price", "personal consumption expenditures price"), ("core",)),
     Spec("CORE_PCE_MOM", "PCEPILFE", "US Core PCE Price Index (MoM)", "mom", "percent", 1.0, False, (15, 40), 0.15, ("core pce",)),
     Spec("CORE_PCE_YOY", "PCEPILFE", "US Core PCE Price Index (YoY)", "yoy", "percent", 1.0, False, (15, 40), 0.2, ("core pce",)),
-    Spec("NFP", "PAYEMS", "US Nonfarm Payrolls", "diff", "scaled_count", 1000.0, False, (0, 12), 100_000.0, ("nonfarm payrolls", "non-farm payrolls"), ("private",)),
+    Spec("NFP", "PAYEMS", "US Nonfarm Payrolls", "diff", "scaled_count", 1000.0, False, (0, 12), 100_000.0, ("nonfarm payrolls", "non-farm payrolls", "non-farm employment change"), ("private", "adp")),
     Spec("UNEMPLOYMENT", "UNRATE", "US Unemployment Rate", "level", "percent", 1.0, False, (0, 12), 0.2, ("unemployment rate",)),
     Spec("JOLTS", "JTSJOL", "US JOLTS Job Openings", "level", "scaled_count", 1000.0, False, (25, 45), 500_000.0, ("jolts", "job openings")),
     Spec("GDP_QOQ", "A191RL1Q225SBEA", "US GDP (QoQ)", "level", "percent", 1.0, True, (20, 35), 1.0, ("gdp",), ("price", "deflator", "sales")),
@@ -130,29 +130,55 @@ def releases(now: datetime | None = None) -> list[Catalyst]:
             historical_surprise_volatility=spec.sigma,
             evidence=["Federal Reserve Bank of St. Louis FRED", f"series={spec.series}", f"derived={spec.how}"],
         )
-        out.append(_attach_expectation(row, spec, calendar_rows))
+        out.append(_with_surprise_scale(_attach_expectation(row, spec, calendar_rows), spec))
     return out
 
 
+def _with_surprise_scale(row: Catalyst, spec: Spec) -> Catalyst:
+    """dp_evidence: eşleşen sürprizi geçmiş defterine yaz; seride yeterli sürpriz biriktiyse
+    normalleştirme ölçeği ölçülen sürpriz oynaklığı olur (yoksa spec.sigma)."""
+    try:
+        from packages.data.providers.macro import surprise_history
+        from packages.data.providers.ohlcv import is_fixture_mode
+
+        if row.expected is not None and row.actual is not None and not is_fixture_mode():
+            surprise_history.record(spec.key, row.id, float(row.actual), float(row.expected))
+        emp = surprise_history.sigma(spec.key)
+    except Exception:
+        return row
+    if emp is None:
+        return row
+    return row.model_copy(update={"historical_surprise_volatility": emp,
+                                  "evidence": [*row.evidence, f"surprise_sigma=empirical(n>={surprise_history.MIN_N})"]})
+
+
 def _calendar_rows(now: datetime) -> list[Any]:
-    """Web takviminin önbellekteki satırları (açıklama günü ve sonrası); 8 satır sınırına takılmaz."""
+    """Herkese açık takvimin beklentili satırları (son KEEP_DAYS gün ve 2 gün ileri);
+    8 satır sınırına takılmaz. Hafta dönünce geçen haftanın açıklaması da eşleşir."""
     try:
         from packages.data.providers.calendar import web as web_calendar
 
-        return [r for r in web_calendar.list_catalysts(now=now, horizon_days=2) if getattr(r, "expected", None) is not None]
-    except Exception:
+        return [r for r in web_calendar.list_catalysts(now=now, horizon_days=2, past_days=web_calendar.KEEP_DAYS)
+                if getattr(r, "expected", None) is not None]
+    except Exception as exc:
+        log.warning("fred_derived: calendar rows unavailable: %s", type(exc).__name__)
         return []
 
 
 def _attach_expectation(row: Catalyst, spec: Spec, calendar_rows: list[Any]) -> Catalyst:
     candidates = [c for c in calendar_rows if _matches(spec, c) and compatible(row, c)]
     if not candidates:
-        return row
+        # A blocked/degraded public calendar is not a zero forecast.  Keep the
+        # official actual for reporting, but make the missing expectation
+        # explicit so no downstream layer can manufacture a surprise.
+        return row.model_copy(update={
+            "evidence": [*row.evidence, "expectation_join=unavailable"],
+        })
     best = min(candidates, key=lambda c: abs((c.ts - row.ts).total_seconds()))
     return row.model_copy(update={
         "expected": best.expected,
         "ts": best.ts,  # sürpriz açıklama anından itibaren azalır; dönem sonu kimlikte
-        "evidence": [*row.evidence, f"expectation_join={best.id}"],
+        "evidence": [*row.evidence, f"expectation_join={best.id}", "expectation_unit=matched"],
     })
 
 

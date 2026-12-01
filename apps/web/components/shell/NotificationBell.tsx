@@ -15,6 +15,13 @@ import {
 } from "@/lib/queries/hooks";
 import type { ChatResponse, Notification, NotificationPriority } from "@/types/generated/api";
 import { normalizeVoiceText } from "@/lib/voiceText";
+import { startLocalVoiceStream, type LocalVoiceStreamHandle } from "@/lib/voiceStream";
+import {
+  disableSystemNotify,
+  enableSystemNotify,
+  systemNotifyEnabled,
+  systemNotifySupported,
+} from "@/lib/systemNotify";
 
 type BellMode = "feed" | "ask";
 type AssistantMessage = { role: "user" | "agent"; text: string; meta?: ChatResponse };
@@ -204,6 +211,9 @@ export function NotificationBell() {
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<AssistantMessage[]>([]);
   const [voiceEnabled, setVoiceEnabled] = useState(true);
+  // Telefon/masaüstü bildirimi (ui_voice) — izin ve tercih tarayıcıda; SSR'de kapalı başlar.
+  const [pushOn, setPushOn] = useState(false);
+  useEffect(() => setPushOn(systemNotifyEnabled()), []);
   const [speaking, setSpeaking] = useState(false);
   const [voiceLoading, setVoiceLoading] = useState(false);
   const [voiceError, setVoiceError] = useState<string | null>(null);
@@ -228,6 +238,7 @@ export function NotificationBell() {
   const audioUrlRef = useRef<string | null>(null);
   const speechRunRef = useRef(0);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const voiceStreamRef = useRef<LocalVoiceStreamHandle | null>(null);
 
   const items: Notification[] = data?.notifications ?? [];
   const activeTicketIds = useMemo(
@@ -346,7 +357,7 @@ export function NotificationBell() {
       setVoiceLoading(false);
       setSpeaking(false);
       clearAudioPlayback();
-      setVoiceError("Yerel Piper sesi üretilemedi.");
+      setVoiceError("Yerel ses üretilemedi.");
       return false;
     }
   }, [clearAudioPlayback, voiceEnabled]);
@@ -388,8 +399,7 @@ export function NotificationBell() {
     });
   }, [chat, speak, messages]);
 
-  const startListening = useCallback(() => {
-    if (chat.isPending || listening) return;
+  const startBrowserListening = useCallback(() => {
     const Recognition = getSpeechRecognition();
     if (!Recognition) {
       setVoiceError("Mikrofon bu tarayıcıda hazır değil.");
@@ -414,7 +424,42 @@ export function NotificationBell() {
     recognitionRef.current = recognition;
     setListening(true);
     recognition.start();
-  }, [chat.isPending, listening, send]);
+  }, [send]);
+
+  const startListening = useCallback(() => {
+    if (chat.isPending || listening) return;
+    stopSpeaking();
+    setVoiceError(null);
+    void startLocalVoiceStream({
+      onPartial: (text) => {
+        setListening(true);
+        setInput(text);
+      },
+      onFinal: (text) => {
+        voiceStreamRef.current = null;
+        setListening(false);
+        setInput("");
+        if (text) send(text);
+      },
+      onStatus: (stage) => {
+        setListening(true);
+        if (stage === "loading" || stage === "downloading") {
+          setVoiceError("Yerel Türkçe ses modeli hazırlanıyor...");
+        }
+      },
+      onError: (message) => {
+        setListening(false);
+        setVoiceError(message);
+      },
+    }).then((handle) => {
+      if (handle) {
+        voiceStreamRef.current = handle;
+        setListening(true);
+      } else if (!listening) {
+        startBrowserListening();
+      }
+    });
+  }, [chat.isPending, listening, send, startBrowserListening, stopSpeaking]);
 
   useEffect(() => {
     const log = chatLogRef.current;
@@ -423,10 +468,15 @@ export function NotificationBell() {
   }, [messages, chat.isPending]);
 
   useEffect(() => {
-    setMicReady(Boolean(getSpeechRecognition()));
+    setMicReady(
+      Boolean(getSpeechRecognition()) ||
+        Boolean("mediaDevices" in navigator && typeof WebSocket !== "undefined"),
+    );
     return () => {
       speechRunRef.current += 1;
       recognitionRef.current?.stop();
+      voiceStreamRef.current?.stop();
+      voiceStreamRef.current = null;
       clearAudioPlayback();
     };
   }, [clearAudioPlayback]);
@@ -536,6 +586,23 @@ export function NotificationBell() {
               </div>
             </div>
             <div className="flex items-center gap-1.5">
+              {systemNotifySupported() ? (
+                <button
+                  type="button"
+                  title="Kritik/yüksek bildirimler ve pozisyon açılış/kapanışı telefon veya masaüstü bildirimine düşer"
+                  onClick={() => {
+                    if (pushOn) {
+                      disableSystemNotify();
+                      setPushOn(false);
+                    } else {
+                      void enableSystemNotify().then(setPushOn);
+                    }
+                  }}
+                  className={`floating-notification-chip ${pushOn ? "is-active" : ""}`}
+                >
+                  {pushOn ? "Bildirim açık" : "Bildirim kapalı"}
+                </button>
+              ) : null}
               <button
                 type="button"
                 onClick={() => setVoiceEnabled((value) => !value)}

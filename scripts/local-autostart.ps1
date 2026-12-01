@@ -26,6 +26,8 @@
 # would break the parser and silently kill this keeper. Keep this file ASCII.
 #
 # Logs: logs\*.log under repo root (keeper's own log: logs\keeper.log).
+param([switch]$SkipVoiceStudio)
+
 $ErrorActionPreference = "SilentlyContinue"
 
 # ---- single-instance guard (named mutex) -----------------------------------
@@ -155,6 +157,28 @@ if (Test-Path $envFile) {
         }
     }
     Klog "env yuklendi: $loaded degisken (.env)"
+    # op_secrets: .env'den tasinan anahtarlar DPAPI kasasinda (yalniz bu Windows kullanicisi
+    # cozer). Degerler loglanmaz; ortamda zaten olan deger kazanir.
+    $vaultFile = Join-Path $root "data\runtime\secrets_vault.json"
+    if (Test-Path $vaultFile) {
+        try {
+            Add-Type -AssemblyName System.Security
+            $vault = Get-Content $vaultFile -Raw | ConvertFrom-Json
+            $fromVault = 0
+            foreach ($p in $vault.PSObject.Properties) {
+                if (-not [Environment]::GetEnvironmentVariable($p.Name)) {
+                    $plain = [System.Security.Cryptography.ProtectedData]::Unprotect(
+                        [Convert]::FromBase64String($p.Value), $null,
+                        [System.Security.Cryptography.DataProtectionScope]::CurrentUser)
+                    [Environment]::SetEnvironmentVariable($p.Name, [System.Text.Encoding]::UTF8.GetString($plain))
+                    $fromVault++
+                }
+            }
+            Klog "kasa yuklendi: $fromVault anahtar (DPAPI)"
+        } catch {
+            Klog "FATAL: kasa cozulemedi -> $vaultFile ($($_.Exception.Message))"
+        }
+    }
 } else {
     # FAIL-LOUD (project rule): a missing .env is not a warning - it silently
     # reverts every flag to its OFF default and drops every provider key.
@@ -220,13 +244,22 @@ $ngrokUrl = "https://mobster-ipad-transform.ngrok-free.dev"
 $script:ngrokWarned = $false
 
 while ($true) {
+    # A game-mode pause must also block scheduled/self-healing restarts.
+    if (Test-Path (Join-Path $env:LOCALAPPDATA "ToucheLocalRunner\cs2-game-state.json")) {
+        try {
+            $gameState = Get-Content (Join-Path $env:LOCALAPPDATA "ToucheLocalRunner\cs2-game-state.json") -Raw | ConvertFrom-Json
+            $SkipVoiceStudio = -not $gameState.Voice
+        } catch { Klog "WARN: game-mode state could not be read; services remain paused" }
+        Start-Sleep -Seconds 3
+        continue
+    }
     # supervisor - API + tick + learning in one process (health = API answers)
     Ensure-HttpSvc "supervisor" "http://127.0.0.1:9000/api/v1/health" 9000 $py "apps.supervisor" `
         @("-m","apps.supervisor") `
         $root "$logs\supervisor.out.log" "$logs\supervisor.err.log" ([ref]$apiDown)
 
     # VoiceStudio backend only; the Electron UI is not required for TTS.
-    if (Test-Path $voiceStudioPy) {
+    if ((-not $SkipVoiceStudio) -and (Test-Path $voiceStudioPy)) {
         $savedPythonPath = $env:PYTHONPATH
         try {
             Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue

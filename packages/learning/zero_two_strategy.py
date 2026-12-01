@@ -227,7 +227,7 @@ def _symbols() -> list[str]:
 
     syms = set(ROTATION_SYMBOLS.values()) | _CRYPTO
     try:
-        arch_dir = Path(os.environ.get(history._DIR_ENV, history._DEFAULT_DIR))
+        arch_dir = history._dir()  # st_ts (1 Aralık): arşiv klasörü zaman serisi deposunun klasörü
         for f in arch_dir.glob("*.jsonl"):
             stem, _, tf = f.stem.rpartition("_")
             if stem and tf in _TIMEFRAMES:

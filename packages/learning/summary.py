@@ -68,6 +68,9 @@ def _performance_snapshot(outcomes: list) -> dict:
         if r_rows else None
     )
     result["max_drawdown_r"] = benchmark.max_drawdown_r(outcomes)
+    # Performans karnesi (ui_perf): kazanç/kayıp oranı ve en kötü %5'in ortalaması.
+    result["profit_factor"] = benchmark.profit_factor(outcomes)
+    result["cvar_95_r"] = benchmark.cvar_r(outcomes)
     try:
         equity0 = float(load_thresholds()["paper_trading"]["initial_equity_usd"])
     except (OSError, KeyError, ValueError, TypeError):
@@ -134,7 +137,10 @@ def build_summary() -> dict:
     # outcome'lar (legacy/SL'siz girmez). USD metrikleri olduğu gibi sürer.
     r_vals = [o.r_multiple for o in outcomes if o.r_multiple is not None]
     expectancy_r = round(sum(r_vals) / len(r_vals), 4) if r_vals else None
-    clean_performance = _performance_snapshot(learning_outcomes)
+    # Hazırlık skoru ve "temiz işlem" yalnız gerçek işlemlerden (owner 8 Kasım:
+    # "Ayrı göster"); keşif işlemleri cohorts.exploration'da ayrı görünür ve
+    # yalnız kalibrasyona girer. excluded_from_learning keşfi saymaz (kaynak sorunu değil).
+    clean_performance = _performance_snapshot(outcomes_mod.learning_grade(outcomes))
     provenance_incomplete = sum(
         1 for o in outcomes if not bool(getattr(o, "provenance_complete", True))
     )
@@ -176,7 +182,7 @@ def build_summary() -> dict:
         "module_attribution": outcomes_mod.module_attribution(outcomes),
         # FAZ-4 additive — rejim başına modül KALİTE AYRIM karnesi (kazanan vs
         # kaybeden katkı ayrımı + hüküm). module_attribution'ın rejim-ayrık +
-        # hükümlü hâli; WEIGHT_REGIME_FILTER aktivasyonu için kanıt kapısı.
+        # hükümlü hâli; rejim-bazlı ağırlık eğitimi için kanıt kapısı.
         # Salt-gözlem — hiçbir karar/ağırlık beslemez.
         "signal_quality": signal_quality.regime_module_scorecard(outcomes),
         # Denetim 2026-07-03 additive — AUTO/MANUAL/EXCLUDED kohort ayrımı.

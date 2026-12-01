@@ -12,15 +12,19 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 from datetime import UTC, datetime
 from pathlib import Path
 
-from packages.paper.state import _flock_acquire, _flock_release
+from packages.ops.store import flock_acquire as _flock_acquire
+from packages.ops.store import flock_release as _flock_release
+
+log = logging.getLogger(__name__)
 
 _GENESIS = "0" * 16
 # Komut olmayan yazma uçları: sohbet/ses üretimi ve bildirim okundu işaretleri.
-_EXCLUDED_PREFIXES = ("/api/v1/chat", "/api/v1/voice/", "/api/v1/notifications/")
+_EXCLUDED_PREFIXES = ("/api/v1/chat", "/api/v1/voice/", "/api/voice/", "/api/v1/notifications/")
 DEFAULT_LIMIT = 100
 
 
@@ -64,8 +68,8 @@ def _append(body: dict) -> None:
                 fh.write(json.dumps(line, ensure_ascii=False) + "\n")
         finally:
             _flock_release(lock)
-    except OSError:
-        return
+    except OSError:  # istek bozulmaz; ama iz kalır (D7)
+        log.exception("uyum kaydı yazılamadı: %s", body.get("action") or body.get("path"))
 
 
 def record(*, actor: str, method: str, path: str, query: str, status: int) -> None:
@@ -81,10 +85,10 @@ def record(*, actor: str, method: str, path: str, query: str, status: int) -> No
     })
 
 
-def record_event(*, action: str, detail: dict, actor: str = "auto") -> None:
-    """API dışı değişiklik (otomatik terfi/geri alma) — `detail` küçük ve JSON."""
+def record_event(*, action: str, detail: dict, actor: str = "auto", outcome: str = "ok") -> None:
+    """API dışı değişiklik (otomatik terfi/geri alma, sohbet komutu) — `detail` küçük ve JSON."""
     _append({"at": datetime.now(UTC).isoformat(), "actor": actor, "action": action,
-             "detail": detail, "outcome": "ok"})
+             "detail": detail, "outcome": outcome})
 
 
 def _read_all() -> list[dict]:

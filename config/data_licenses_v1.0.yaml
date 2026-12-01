@@ -1,0 +1,233 @@
+version: "1.0.0"
+reviewed_at: "2026-11-30"
+description: |
+  Veri lisansı envanteri (hedef mimari op_license). source_registry_v1.0.yaml'daki
+  her `fetcher` için kullanım ve gösterim hakkının ÖZETİ; hukuki görüş değildir,
+  ticari kullanımdan önce sağlayıcının güncel şartları okunur.
+  Alanlar:
+    personal_use      — owner'ın kendi kullanımı (bugünkü tek kitle)
+    commercial_use    — yes | paid_plan | agreement | no
+    third_party_display — başka kişilere ekranda gösterim: yes | paid_plan | agreement | no
+    redistribution    — ham verinin yeniden dağıtımı: yes | agreement | no
+  Ürün yüzleri yalnız `third_party_display: yes` verisini başka kişilere gösterebilir
+  (packages/ops/licenses.display_allowed). tests/contract/test_data_licenses.py
+  kayıttaki her fetcher'ın burada olduğunu denetler.
+
+licenses:
+  yfinance:
+    provider: Yahoo Finance (resmî API değil)
+    terms_url: https://legal.yahoo.com/us/en/yahoo/terms/otos/index.html
+    personal_use: true
+    commercial_use: "no"
+    third_party_display: "no"
+    redistribution: "no"
+    fee_note: Ücretsiz; yalnız kişisel kullanım. Ticari ürün için lisanslı piyasa verisi (src_market) gerekir.
+  coingecko:
+    provider: CoinGecko API (Demo planı)
+    terms_url: https://www.coingecko.com/en/api_terms
+    personal_use: true
+    commercial_use: paid_plan
+    third_party_display: paid_plan
+    redistribution: "no"
+    fee_note: Demo planı atıf ister; ticari kullanım ücretli plan.
+  fred:
+    provider: Federal Reserve Bank of St. Louis (FRED API)
+    terms_url: https://fred.stlouisfed.org/docs/api/terms_of_use.html
+    personal_use: true
+    commercial_use: agreement
+    third_party_display: agreement
+    redistribution: agreement
+    fee_note: Ücretsiz anahtar; bazı seriler üçüncü tarafın telifinde (seri bazında izin).
+  bls_public_api:
+    provider: U.S. Bureau of Labor Statistics
+    terms_url: https://www.bls.gov/developers/termsOfService.htm
+    personal_use: true
+    commercial_use: "yes"
+    third_party_display: "yes"
+    redistribution: "yes"
+    fee_note: Kamu malı; kaynak gösterilir.
+  eia_api:
+    provider: U.S. Energy Information Administration
+    terms_url: https://www.eia.gov/about/copyrights_reuse.php
+    personal_use: true
+    commercial_use: "yes"
+    third_party_display: "yes"
+    redistribution: "yes"
+    fee_note: Kamu malı; kaynak gösterilir.
+  kraken:
+    provider: Kraken public REST API
+    terms_url: https://www.kraken.com/legal
+    personal_use: true
+    commercial_use: agreement
+    third_party_display: agreement
+    redistribution: "no"
+    fee_note: Herkese açık piyasa verisi; yeniden dağıtım için borsa ile sözleşme.
+  binance:
+    provider: Binance Futures public API
+    terms_url: https://www.binance.com/en/terms
+    personal_use: true
+    commercial_use: agreement
+    third_party_display: agreement
+    redistribution: "no"
+    fee_note: Herkese açık piyasa verisi; yeniden dağıtım için borsa ile sözleşme.
+  binance_spot:
+    provider: Binance spot public API
+    terms_url: https://www.binance.com/en/terms
+    personal_use: true
+    commercial_use: agreement
+    third_party_display: agreement
+    redistribution: "no"
+    fee_note: Herkese açık piyasa verisi; yeniden dağıtım için borsa ile sözleşme.
+  deribit:
+    provider: Deribit public API
+    terms_url: https://www.deribit.com/kb/terms-of-service
+    personal_use: true
+    commercial_use: agreement
+    third_party_display: agreement
+    redistribution: "no"
+    fee_note: Herkese açık piyasa verisi; yeniden dağıtım için borsa ile sözleşme.
+  twelvedata:
+    provider: Twelve Data (ücretsiz plan)
+    terms_url: https://twelvedata.com/terms
+    personal_use: true
+    commercial_use: paid_plan
+    third_party_display: paid_plan
+    redistribution: "no"
+    fee_note: Ücretsiz plan kişisel; gösterim ve ticari kullanım ücretli plan.
+  alphavantage:
+    provider: Alpha Vantage (ücretsiz plan)
+    terms_url: https://www.alphavantage.co/terms_of_service/
+    personal_use: true
+    commercial_use: paid_plan
+    third_party_display: paid_plan
+    redistribution: "no"
+    fee_note: Ücretsiz plan kişisel; ticari kullanım ücretli plan.
+  finnhub:
+    provider: Finnhub (ücretsiz plan)
+    terms_url: https://finnhub.io/terms-of-service
+    personal_use: true
+    commercial_use: paid_plan
+    third_party_display: paid_plan
+    redistribution: "no"
+    fee_note: Ücretsiz plan kişisel; ticari kullanım ücretli plan.
+  benzinga:
+    provider: Benzinga News API (owner anahtarı)
+    terms_url: https://www.benzinga.com/apis/terms-of-service
+    personal_use: true
+    commercial_use: agreement
+    third_party_display: agreement
+    redistribution: "no"
+    fee_note: Plan şartlarına bağlı; başka kişilere gösterim için yayın lisansı.
+  rss:
+    provider: Yayıncı RSS akışları (23 piyasa + jeopolitik)
+    terms_url: null
+    personal_use: true
+    commercial_use: "no"
+    third_party_display: "no"
+    redistribution: "no"
+    fee_note: Başlık ve bağlantı kişisel okuma için; tam metin ya da yeniden yayın yayıncı izni ister.
+  forexfactory_calendar:
+    provider: Forex Factory haftalık takvim JSON
+    terms_url: https://www.forexfactory.com/notices
+    personal_use: true
+    commercial_use: "no"
+    third_party_display: "no"
+    redistribution: "no"
+    fee_note: Kişisel kullanım; ticari ürün için lisanslı takvim gerekir.
+  forexfactory_calendar_plus_news:
+    provider: Forex Factory takvimi + haber başlıkları
+    terms_url: https://www.forexfactory.com/notices
+    personal_use: true
+    commercial_use: "no"
+    third_party_display: "no"
+    redistribution: "no"
+    fee_note: Kişisel kullanım; ticari ürün için lisanslı takvim gerekir.
+  volatility:
+    provider: İç hesap (fiyat serilerinden)
+    terms_url: null
+    personal_use: true
+    commercial_use: derived
+    third_party_display: derived
+    redistribution: derived
+    fee_note: Girdilerinin en kısıtlı hakkını taşır.
+  packages.macro.evidence:
+    provider: İç hesap (snapshot verisinden)
+    terms_url: null
+    personal_use: true
+    commercial_use: derived
+    third_party_display: derived
+    redistribution: derived
+    fee_note: Girdilerinin en kısıtlı hakkını taşır.
+  packages.macro.correlation:
+    provider: İç hesap (snapshot verisinden)
+    terms_url: null
+    personal_use: true
+    commercial_use: derived
+    third_party_display: derived
+    redistribution: derived
+    fee_note: Girdilerinin en kısıtlı hakkını taşır.
+  # ── Yeni veri kaynakları (1 Aralık 2026) — kanıt; karara girmez ──
+  defillama:
+    provider: DefiLlama açık API (stablecoin arzı)
+    terms_url: https://defillama.com/docs/api
+    personal_use: true
+    commercial_use: agreement
+    third_party_display: agreement
+    redistribution: "no"
+    fee_note: Ücretsiz açık uç; ticari kullanım ve gösterim için şartlar sağlayıcıyla doğrulanmalı.
+  blockchain_com:
+    provider: Blockchain.com Charts API (BTC zincir istatistikleri)
+    terms_url: https://www.blockchain.com/legal/terms
+    personal_use: true
+    commercial_use: agreement
+    third_party_display: agreement
+    redistribution: "no"
+    fee_note: Ücretsiz uç; ticari kullanım şartlara bağlı.
+  mempool_space:
+    provider: mempool.space açık API (BTC mempool ve ücretler)
+    terms_url: https://mempool.space/terms-of-service
+    personal_use: true
+    commercial_use: agreement
+    third_party_display: agreement
+    redistribution: "no"
+    fee_note: Herkese açık uç oran sınırlı; yoğun ticari kullanım için kurumsal plan.
+  alternative_me:
+    provider: Alternative.me Kripto Korku/Açgözlülük endeksi
+    terms_url: https://alternative.me/crypto/fear-and-greed-index/
+    personal_use: true
+    commercial_use: agreement
+    third_party_display: agreement
+    redistribution: "no"
+    fee_note: Ücretsiz; kaynak belirtilerek kullanım; ticari şartlar doğrulanmalı.
+  sec_edgar:
+    provider: SEC EDGAR (ABD Menkul Kıymetler ve Borsa Komisyonu)
+    terms_url: https://www.sec.gov/os/webmaster-faq#developers
+    personal_use: true
+    commercial_use: "yes"
+    third_party_display: "yes"
+    redistribution: "yes"
+    fee_note: ABD kamu verisi; saniyede 10 istek sınırı ve tanımlayıcı istemci adı.
+  openfda:
+    provider: openFDA (ABD Gıda ve İlaç Dairesi)
+    terms_url: https://open.fda.gov/terms/
+    personal_use: true
+    commercial_use: "yes"
+    third_party_display: "yes"
+    redistribution: "yes"
+    fee_note: Kamu malı (CC0); tıbbi karar için doğrulanmış değildir.
+  clinicaltrials_gov:
+    provider: ClinicalTrials.gov API (ABD Ulusal Tıp Kütüphanesi)
+    terms_url: https://clinicaltrials.gov/about-site/terms-conditions
+    personal_use: true
+    commercial_use: "yes"
+    third_party_display: "yes"
+    redistribution: "yes"
+    fee_note: ABD kamu verisi; kaynak belirtilmeli.
+  usaspending:
+    provider: USAspending.gov API (ABD Hazinesi)
+    terms_url: https://www.usaspending.gov/about
+    personal_use: true
+    commercial_use: "yes"
+    third_party_display: "yes"
+    redistribution: "yes"
+    fee_note: ABD kamu verisi.

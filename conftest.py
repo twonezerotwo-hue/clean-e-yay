@@ -27,10 +27,12 @@ os.environ.setdefault("TEST_USE_MOCK", "true")
 # data/runtime/notifications.jsonl'a yazamaz.
 import tempfile  # noqa: E402
 
-os.environ.setdefault(
-    "NOTIFICATIONS_PATH",
-    os.path.join(tempfile.mkdtemp(prefix="eyay-test-notif-"), "notifications.jsonl"),
-)
+_NOTIF_DIR = tempfile.mkdtemp(prefix="eyay-test-notif-")
+os.environ.setdefault("NOTIFICATIONS_PATH", os.path.join(_NOTIF_DIR, "notifications.jsonl"))
+os.environ.setdefault("NOTIFICATIONS_HELD_PATH", os.path.join(_NOTIF_DIR, "notifications_held.jsonl"))
+# Kullanıcı risk profili (st_profile): suite gerçek data/runtime/user_profile.json'u okumasın.
+os.environ.setdefault("USER_PROFILE_PATH", os.path.join(_NOTIF_DIR, "user_profile.json"))
+os.environ.setdefault("CHAMPION_REPLAY_PATH", os.path.join(_NOTIF_DIR, "champion_replay.json"))
 # H17 — packages.paper.state STATE_PATH'i de import anında okur; collection'da
 # import eden test modülleri canlı data/runtime/paper_state.json'a dokunmasın.
 os.environ.setdefault(
@@ -52,6 +54,19 @@ def _no_tick_artifact_leak() -> None:
     from packages.data.providers.price import coingecko as cg_price
     cg_price._FAIL_UNTIL = 0.0
     coingecko_auth.reset_key_pause()
+
+
+@pytest.fixture(autouse=True)
+def _isolated_bar_archive(monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory) -> None:
+    """Bar arşivi her zaman açık (23 Kasım 2026): her test kendi boş arşiv klasörünü
+    görür (gerçek arşive ve başka testin yazdığı barlara dokunmaz). Klasör ancak yazılırsa
+    oluşur; süreç içi son-ts önbelleği de sıfırlanır."""
+    import uuid
+
+    from packages.data.providers.ohlcv import history
+
+    monkeypatch.setenv("BAR_HISTORY_DIR", str(tmp_path_factory.getbasetemp() / "bar_history" / uuid.uuid4().hex))
+    history._LAST_TS.clear()
 
 
 @pytest.fixture(autouse=True)
@@ -77,22 +92,6 @@ def _package1_flags_off_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
     # repopulate the token from the developer .env file. Auth tests set it
     # explicitly when they need protected-route behaviour.
     monkeypatch.setenv("API_AUTH_TOKEN", "")
-    monkeypatch.delenv("TF_TARGET_AUTO_ONLY", raising=False)
-    monkeypatch.delenv("EXIT_FORENSICS_NUDGE", raising=False)
-    monkeypatch.delenv("TF_TARGET_EDGE_GATE", raising=False)
-    # E-9 kök-neden fix'i: CP4 slice-3 flag'i bu listeye hiç girmemişti; geniş koşuda
-    # apps.api.main import'u .env'i yükleyince (TF_TARGET_TRAIL_AUTOTUNE=1) canlı
-    # tf_targets store çarpanı (4h trail_mult≠1.0) suite'e sızıp trailing sabitlerini
-    # bozuyordu (sıra-bağımlı flake). test_trail_autotune kendi setenv'iyle açar.
-    monkeypatch.delenv("TF_TARGET_TRAIL_AUTOTUNE", raising=False)
-    # Aynı sızıntı sınıfı, canlıda görüldü: apps.api.main import'u .env'i
-    # os.environ'a yükler; sabah aktivasyonu TF_CALIBRATION_AUTO_ONLY=1 tam
-    # koşuda tf_calibration testlerine sızıyordu (fingerprint'siz fikstürler
-    # boş dönüyor). Flag'i test eden testler kendi monkeypatch.setenv'iyle açar.
-    monkeypatch.delenv("TF_CALIBRATION_AUTO_ONLY", raising=False)
-    # Karar-kanıt tüketicisi (2026-07-09) — canlı-etki flag'i testlerde default OFF
-    # (advice yalnız gölge; boyut bayt-aynı). Flag'i test edenler kendi setenv'iyle açar.
-    monkeypatch.delenv("LEARNING_ADVISOR_APPLY", raising=False)
     # Chat model sırası (2026-07-03) — testler default Groq-önce sırayı varsayar;
     # dev .env'inde lokal-önce açık olabilir, sızdırma.
     monkeypatch.delenv("CHAT_LLM_LOCAL_FIRST", raising=False)
@@ -106,25 +105,15 @@ def _package1_flags_off_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
     # K-0b (2026-07-04) — keşif motoru testlerde default OFF (baseline'da
     # learning koşusu bayt-eşdeğer); flag'i test eden testler kendisi açar.
     monkeypatch.delenv("DISCOVERY_SCAN_ENABLED", raising=False)
-    # Bar arşivi (2026-07-06) — testlerde default OFF (get_bars/karne bayt-aynı
-    # baseline); flag'i test eden testler kendi setenv + BAR_HISTORY_DIR ile açar.
-    monkeypatch.delenv("BAR_HISTORY_ENABLED", raising=False)
-    monkeypatch.delenv("BAR_HISTORY_DIR", raising=False)
     # FAZ-2 (2026-07-16) — FRED backfill bekçisi FRED_API_KEY varlığına bakar;
     # dev .env'inde anahtar dolu → testlerde bırakılırsa macro_backfill FRED
     # sembollerini tarayıp ağa çıkmaya çalışır. Baseline = anahtarsız (FRED
     # sembolleri atlanır); FRED yolunu test edenler kendi setenv'iyle açar.
     monkeypatch.delenv("FRED_API_KEY", raising=False)
-    # D4 (2026-07-06) — per-TF trust kapısı testlerde default OFF (resolve_live_
-    # tf_weights bayt-aynı baseline); flag'i test eden testler kendisi açar.
-    monkeypatch.delenv("TF_TRUST_PER_BUCKET", raising=False)
     # D5 (2026-07-06) — sinyal karnesi worker-adımı testlerde default OFF
     # (learning koşusu bayt-eşdeğer); flag'i test eden testler kendisi açar.
     monkeypatch.delenv("SUBSIGNAL_SCORECARD_ENABLED", raising=False)
     monkeypatch.delenv("SUBSIGNAL_SCORECARD_INTERVAL_SEC", raising=False)
-    # D6 (2026-07-06) — tf_scoring_v2 gölge worker-adımı testlerde default OFF
-    # (learning koşusu bayt-eşdeğer); flag'i test eden testler kendisi açar.
-    monkeypatch.delenv("TF_SCORING_V2_SHADOW", raising=False)
 
 
 @pytest.fixture(autouse=True)
@@ -175,11 +164,11 @@ def _isolate_runtime_stores(tmp_path_factory: pytest.TempPathFactory) -> None:
         ("LEARNING_RUN_PATH", "learning_run.json"),
         ("EXIT_BACKTEST_PATH", "exit_backtest.json"),
         ("EVENT_OUTCOMES_PATH", "event_outcomes.json"),
+        ("CALENDAR_CONSENSUS_PATH", "calendar_consensus.json"),
         ("NEWS_FORECAST_PATH", "news_forecast.json"),
         ("NEWS_FORECAST_LEDGER_PATH", "news_forecast_ledger.jsonl"),
         ("IDEA_BOARD_PATH", "idea_board.json"),
         ("NEWS_DISCOVERY_PATH", "news_discovery.json"),
-        ("NEWS_DECISION_SHADOW_PATH", "news_decision_shadow.jsonl"),
         ("PAPER_CANARY_PATH", "paper_canary.json"),
         ("EXTERNAL_EDGE_PATH", "external_edge.json"),
         ("FORWARD_TEST_90D_PATH", "forward_test_90d.json"),
@@ -190,6 +179,7 @@ def _isolate_runtime_stores(tmp_path_factory: pytest.TempPathFactory) -> None:
         ("OPS_ALERTS_STATE_PATH", "ops_alerts_state.json"),
         ("DECISION_RECORD_DIR", "decision_record"),
         ("COMPLIANCE_LOG_PATH", "compliance_log.jsonl"),
+        ("COCKPIT_BRIEF_DISK_PATH", "cockpit_brief_last.json"),
     ):
         os.environ.setdefault(_env, str(runtime / _name))
     # K5 — git'teki config/weights_active.json suite'e sızmasın: testler baseline
@@ -223,11 +213,6 @@ def _isolate_runtime_stores(tmp_path_factory: pytest.TempPathFactory) -> None:
     # görmesin (yoksa touche_observe satırı consensus testlerine sızardı).
     # Yol yoksa (None, None) → zemin motor.
     os.environ["TF_SCORING_V2_SHADOW_PATH"] = str(runtime / "tf_scoring_v2_shadow.json")
-    # Karar-kanıt tüketicisi (2026-07-09) — learning_advisor her açılış adayında
-    # reflection digest'ini OKUR; suite gerçek data/runtime/reflection_digest.json'ı
-    # görmesin (canlıda biriken sembol hafızası "kanıt yok" varsayan advisor/engine
-    # testlerine sızıyordu). Reflection okuyan testler kendi REFLECTION_PATH'ini kurar.
-    os.environ["REFLECTION_PATH"] = str(runtime / "reflection_digest.json")
     # Bölge onay defteri (2026-07-12) — zone_proposer viewmodel + review sayfası
     # verdict okur; suite gerçek data/runtime/zone_verdicts.json'ı görmesin
     # (owner'ın canlı iptal kararları test assert'lerine sızardı).
@@ -251,6 +236,11 @@ def _isolate_runtime_stores(tmp_path_factory: pytest.TempPathFactory) -> None:
     os.environ["WORKER_HEARTBEAT_PATH"] = str(runtime / "worker_heartbeats.json")
     os.environ["SNAPSHOT_STORE_PATH"] = str(runtime / "snapshots")
     os.environ["TICKETS_PATH"] = str(runtime / "tickets.json")
+    # Haber ilk-görülme kaydı (2026-11-13): varsayılan yoldan akış çeken RSS testleri
+    # gerçek data/runtime/news_first_seen.jsonl'a sahte başlık yazmasın.
+    os.environ["NEWS_FIRST_SEEN_PATH"] = str(runtime / "news_first_seen.jsonl")
+    # Benzinga (2026-11-13): test takımı gerçek API'yi çağırmasın (anahtar varsa bile).
+    os.environ.pop("BENZINGA_API_KEY", None)
     # T1 — decide/attempt_open yolunu süren HER test (eskiden API tick testleri,
     # şimdi run_once testleri) bu gözlem defterlerine yazar; suite gerçek
     # data/runtime kanıtını kirletmesin (dev makinesinde test artefaktı canlı

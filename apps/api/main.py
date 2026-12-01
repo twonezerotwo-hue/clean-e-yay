@@ -38,9 +38,11 @@ from apps.api.routers import (  # noqa: E402
     ai_report,
     analysis,
     assets,
+    b2b,
     briefing,
     chat,
     cockpit,
+    commands,
     dashboard_state,
     data,
     decision,
@@ -140,6 +142,7 @@ def create_app() -> FastAPI:
     app.include_router(ai_report.router, prefix=prefix)
     app.include_router(chat.router, prefix=prefix)
     app.include_router(paper_trading.router, prefix=prefix)
+    app.include_router(commands.router, prefix=prefix)
     app.include_router(market_sessions.router, prefix=prefix)
     app.include_router(learning.router, prefix=prefix)
     app.include_router(agent_mode.router, prefix=prefix)
@@ -158,6 +161,8 @@ def create_app() -> FastAPI:
     app.include_router(briefing.router, prefix=prefix)
     app.include_router(governor.router, prefix=prefix)
     app.include_router(voice.router, prefix="/api")
+    # sv_gateway / ui_b2b: kiracı uçları /api/b2b/v1, owner yönetimi /api/v1/gateway.
+    app.include_router(b2b.router, prefix="/api")
     return app
 
 

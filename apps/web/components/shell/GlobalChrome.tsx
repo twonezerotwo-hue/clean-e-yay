@@ -1,5 +1,7 @@
 "use client";
 
+import { usePathname } from "next/navigation";
+
 import { useEventStream } from "@/hooks/useEventStream";
 import { telemetry } from "@/lib/telemetry";
 
@@ -15,6 +17,12 @@ import { NotificationToast } from "./NotificationToast";
  * tek EventSource).
  */
 export function GlobalChrome() {
+  // Uzaktan giriş sayfasında (op_access) oturum yok: akış ve zil açılmaz.
+  const path = usePathname();
+  return path === "/login" || path.startsWith("/embed/") ? null : <ChromeInner />;
+}
+
+function ChromeInner() {
   useEventStream();
   return (
     <ErrorBoundary

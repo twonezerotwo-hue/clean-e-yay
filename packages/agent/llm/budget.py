@@ -11,6 +11,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from packages.ops.store import write_text_atomic
+
 DEFAULT_PATH = "data/runtime/llm_budget.json"
 DEFAULT_DAILY_TOKEN_BUDGET = 100_000
 DEFAULT_MAX_TOKENS_PER_REQUEST = 600
@@ -56,8 +58,7 @@ def _load() -> dict:
 def _save(data: dict) -> None:
     p = _path()
     try:
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        write_text_atomic(p, json.dumps(data, indent=2))
     except OSError:
         pass  # bütçe persist edilemezse bile akış crash etmez
 

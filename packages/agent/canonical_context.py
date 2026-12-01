@@ -12,6 +12,7 @@ from packages.agent.llm.context import (
     context_digest,
     context_for_prompt,
     no_actionable_decision,
+    public_context,
 )
 
 SCHEMA_VERSION = 1
@@ -31,4 +32,5 @@ __all__ = [
     "context_digest",
     "context_for_prompt",
     "no_actionable_decision",
+    "public_context",
 ]

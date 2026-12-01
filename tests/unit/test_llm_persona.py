@@ -601,12 +601,55 @@ def test_chat_llm_failure_falls_back_to_grounded(llm_env, monkeypatch) -> None:
         raise urllib.error.URLError("down")
 
     monkeypatch.setattr(urllib.request, "urlopen", _fail)
-    r = _client().post("/api/v1/chat", json={"message": "Agent şu an ne bekliyor?"})
+    r = _client().post("/api/v1/chat", json={"message": "Volatilite rejimi ne durumda?"})
     body = r.json()
     assert body["refused"] is False
     assert body["llm"]["source"] == "fallback"
     assert body["llm"]["fallback_reason"] == "llm_error"
     assert body["answer"]
+
+
+def test_private_ledger_question_never_reaches_remote_model(llm_env, monkeypatch) -> None:
+    """src_llm local_private: defterden söz eden soru uzak sağlayıcıya gitmez (yerel yoksa
+    deterministik cevap); defterden söz etmeyen soruda uzak model defter alanlarını görmez."""
+    import io
+    import json as _json
+    import urllib.request
+
+    monkeypatch.setenv("LLM_MODE", "groq")
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    sent: list[str] = []
+
+    class _Resp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def _fake(req, timeout=None):
+        sent.append(req.data.decode("utf-8"))
+        body = {"choices": [{"message": {"content": "Volatilite normal."}}],
+                "usage": {"prompt_tokens": 10, "completion_tokens": 5}, "model": "m"}
+        return _Resp(_json.dumps(body).encode("utf-8"))
+
+    monkeypatch.setattr(urllib.request, "urlopen", _fake)
+    body = _client().post("/api/v1/chat", json={"message": "Açık pozisyonlarım ve kasam ne durumda?"}).json()
+    assert body["llm"]["fallback_reason"] == "private_local_only" and body["answer"]
+    assert sent == []
+    body = _client().post("/api/v1/chat", json={"message": "Volatilite rejimi ne durumda?"}).json()
+    assert body["llm"]["source"] == "llm" and len(sent) == 1
+    assert "equity_usd" not in sent[0] and "open_positions" not in sent[0]
+
+
+def test_public_context_drops_ledger_fields() -> None:
+    from packages.agent import canonical_context as ctx_mod
+
+    ctx = {"paper": {"equity_usd": 1.0}, "correlation_clusters": [], "learning": {}, "news": ["x"],
+           "matrix": {"paper_actions": [{"symbol": "BTCUSD"}], "symbols": ["BTCUSD"]}}
+    pub = ctx_mod.public_context(ctx)
+    assert set(pub) == {"news", "matrix"} and pub["matrix"] == {"symbols": ["BTCUSD"]}
+    assert "paper" in ctx and "paper_actions" in ctx["matrix"]          # özgün bağlam değişmez
 
 
 # ---------- v2.7 deep-data grounding (options/vol/türev/catalyst/rotation) ----------

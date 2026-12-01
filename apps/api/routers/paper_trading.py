@@ -24,12 +24,13 @@ from packages.paper import (
     manual_order,
     manual_queue,
     news_setup,
+    position_ops,
     reconciliation,
     ticket,
 )
 from packages.paper import state as paper_state
 from packages.paper.guards import price_sanity, state_anomaly
-from packages.paper.lifecycle import close_position, max_drawdown_pct
+from packages.paper.lifecycle import close_position
 from packages.risk import halt as halt_store
 from packages.risk.engine import risk_input_from_state
 
@@ -96,7 +97,7 @@ def _serialize_state(ps: paper_state.PaperState) -> dict:
         "equity_usd": round(ps.equity_usd, 2),
         "realized_pnl_usd": round(ps.realized_pnl_usd, 2),
         "unrealized_pnl_usd": round(unreal_total, 2),
-        "max_drawdown_pct": max_drawdown_pct(ps),
+        "max_drawdown_pct": round(max(0.0, halt_store.drawdown(risk_input_from_state(ps, 100.0))[0]), 4),
         "sharpe_30d": 0.0,
         "total_exposure_usd": total_exposure_usd,
         "state_anomaly": {"detected": anomaly.detected, "reasons": anomaly.reasons},
@@ -108,7 +109,7 @@ def _serialize_state(ps: paper_state.PaperState) -> dict:
         "audit_summary": paper_audit.summary(),
         "recent_audit_events": paper_audit.read_recent(20),
         "identity_reconciliation": identity_reconciliation,
-        "manual_ready_count": len(ps.manual_ready),
+        "manual_ready_count": len(manual_queue.active(ps, now)),
         "news_prepared_setups_count": len(
             [s for s in ps.news_prepared_setups if news_setup.is_live(s, now)]
         ),
@@ -143,9 +144,9 @@ def get_tickets() -> dict:
 
 
 @router.get("/notifications")
-def get_notifications(limit: int = 50, unread_only: bool = False) -> dict:
-    """Bildirim listesi (en yeni önce). unread_only=true → sadece okunmamış."""
-    items = list_recent(limit=limit, unread_only=unread_only)
+def get_notifications(limit: int = 50, unread_only: bool = False, sort: str = "time") -> dict:
+    """Bildirim listesi (en yeni önce; sort=priority → önem sırası). unread_only=true → sadece okunmamış."""
+    items = list_recent(limit=limit, unread_only=unread_only, sort="priority" if sort == "priority" else "time")
     return {
         "notifications": [n.to_dict() for n in items],
         "unread_count": unread_count(),
@@ -165,6 +166,56 @@ def ack_all_notifications() -> dict:
     """Tüm okunmamışları okundu işaretle."""
     n = mark_all_ack()
     return {"status": "ok", "marked": n}
+
+
+class PushKeys(BaseModel):
+    p256dh: str = Field(max_length=200)
+    auth: str = Field(max_length=100)
+
+
+class PushSubscriptionIn(BaseModel):
+    endpoint: str = Field(max_length=1000)
+    keys: PushKeys
+
+
+class PushEndpointIn(BaseModel):
+    endpoint: str = Field(max_length=1000)
+
+
+@router.get("/notifications/push/key")
+def push_key() -> dict:
+    """Web Push (ui_voice): uygulama sunucusu anahtarı ve kayıtlı cihaz sayısı."""
+    from packages.notifications import webpush
+
+    return {"public_key": webpush.public_key(), "subscriptions": len(webpush.subscriptions())}
+
+
+@router.post("/notifications/push/subscribe")
+def push_subscribe(body: PushSubscriptionIn) -> dict:
+    from packages.notifications import webpush
+
+    try:
+        n = webpush.subscribe(body.endpoint, body.keys.p256dh, body.keys.auth)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"status": "ok", "subscriptions": n}
+
+
+@router.post("/notifications/push/unsubscribe")
+def push_unsubscribe(body: PushEndpointIn) -> dict:
+    from packages.notifications import webpush
+
+    removed = webpush.unsubscribe(body.endpoint)
+    return {"status": "ok" if removed else "not_found", "subscriptions": len(webpush.subscriptions())}
+
+
+@router.post("/notifications/push/test")
+def push_test() -> dict:
+    """Kayıtlı cihazlara deneme bildirimi."""
+    from packages.notifications import webpush
+
+    out = webpush.send("E-yAy deneme bildirimi", "Telefon bildirimi çalışıyor.", "push-test")
+    return {"status": "ok", **out}
 
 
 @router.post("/paper-trading/positions/{position_id}/close")
@@ -223,36 +274,6 @@ def _parse_risk_price(value: object | None, field_name: str) -> tuple[float | No
     return price, None
 
 
-def _risk_plan_reference(pos: paper_state.Position) -> float:
-    current = getattr(pos, "current_price", None)
-    if isinstance(current, (int, float)) and math.isfinite(float(current)) and float(current) > 0:
-        return float(current)
-    return float(pos.entry_price)
-
-
-def _risk_plan_side_reason(
-    pos: paper_state.Position,
-    *,
-    sl: float | None,
-    tp: float | None,
-) -> str | None:
-    side = str(pos.side or "").lower()
-    ref = _risk_plan_reference(pos)
-    if side == "long":
-        if sl is not None and sl >= ref:
-            return "LONG pozisyonda stop loss current/entry fiyatının altında olmalı."
-        if tp is not None and tp <= ref:
-            return "LONG pozisyonda take profit current/entry fiyatının üstünde olmalı."
-        return None
-    if side == "short":
-        if sl is not None and sl <= ref:
-            return "SHORT pozisyonda stop loss current/entry fiyatının üstünde olmalı."
-        if tp is not None and tp >= ref:
-            return "SHORT pozisyonda take profit current/entry fiyatının altında olmalı."
-        return None
-    return "Pozisyon yönü okunamadığı için risk planı güncellenemez."
-
-
 @router.patch("/paper-trading/positions/{position_id}/risk-plan")
 def update_position_risk_plan(position_id: str, req: RiskPlanRequest):
     """Owner risk plan update for paper positions only.
@@ -282,7 +303,7 @@ def update_position_risk_plan(position_id: str, req: RiskPlanRequest):
         if tp_error:
             return _risk_plan_error(400, tp_error)
 
-        side_reason = _risk_plan_side_reason(pos, sl=sl, tp=tp)
+        side_reason = position_ops.plan_side_error(pos, sl=sl, tp=tp)
         if side_reason:
             return _risk_plan_error(400, side_reason)
 
@@ -300,7 +321,7 @@ def update_position_risk_plan(position_id: str, req: RiskPlanRequest):
             old_tp=old_tp,
             sl=pos.sl,
             tp=pos.tp,
-            reference_price=_risk_plan_reference(pos),
+            reference_price=position_ops._reference(pos),
             paper_safe=True,
             no_execution=True,
         )
@@ -378,16 +399,29 @@ def cancel_all_pending_orders() -> dict:
 
 @router.get("/paper-trading/manual-ready")
 def get_manual_ready() -> dict:
-    """P2 — owner-approval kuyruğu (read-only; frontend hesap yapmaz)."""
+    """P2 — owner-approval kuyruğu (read-only; frontend hesap yapmaz). Yalnız eskimemiş
+    adaylar ve hâlâ etkin retler sayılır (kuyruk ömrü bir bar)."""
     ps = paper_state.load()
+    now = datetime.now(UTC)
     return {
-        "manual_ready": [asdict(m) for m in ps.manual_ready],
-        "rejected_count": len(ps.rejected_signals),
+        "manual_ready": [asdict(m) for m in manual_queue.active(ps, now)],
+        "rejected_count": manual_queue.active_rejection_count(ps, now),
     }
 
 
+def _tf_atr(snap, symbol: str, timeframe: str) -> float | None:
+    tech = ((snap.technicals_by_tf or {}).get(symbol) or {}).get(timeframe)
+    atr = getattr(tech, "atr", None) if tech is not None else None
+    return float(atr) if atr is not None and math.isfinite(atr) and atr > 0 else None
+
+
+class OwnerNote(BaseModel):
+    """Owner'ın onay/ret gerekçesi (isteğe bağlı) — karneye döner (ln_feedback)."""
+    note: str | None = None
+
+
 @router.post("/paper-trading/manual-ready/{manual_id}/approve")
-def approve_manual_ready(manual_id: str) -> dict:
+def approve_manual_ready(manual_id: str, body: OwnerNote | None = None) -> dict:
     """P2 — owner onayı. Karar/guard mantığı manual_queue'da; RiskGate/DQS/KillSwitch
     açılış anında YENİDEN kontrol edilir (kuyrukta olmak otomatik güvenli değildir)."""
     # T3 — ağ çağrısı (snapshot) kilit DIŞINDA; onay mutasyonu tek kilit altında.
@@ -400,6 +434,9 @@ def approve_manual_ready(manual_id: str) -> dict:
             ps, manual_id,
             current_price=prices.get(entry.symbol) if entry else None,
             risk_input=risk_in,
+            catalysts=snap.catalysts,
+            atr=_tf_atr(snap, entry.symbol, entry.timeframe) if entry else None,
+            note=body.note if body else None,
         )
         if result["status"] == "not_found":
             raise HTTPException(status_code=404, detail="not_found")
@@ -407,19 +444,19 @@ def approve_manual_ready(manual_id: str) -> dict:
 
 
 @router.post("/paper-trading/manual-ready/{manual_id}/reject")
-def reject_manual_ready(manual_id: str) -> dict:
+def reject_manual_ready(manual_id: str, body: OwnerNote | None = None) -> dict:
     """P2 — owner reddi: kuyruktan çıkar + anti-spam rejection kaydı (re-queue block)."""
     with paper_state.transaction("api:manual_ready_reject") as ps:
-        if not manual_queue.reject(ps, manual_id):
+        if not manual_queue.reject(ps, manual_id, note=body.note if body else None):
             raise HTTPException(status_code=404, detail="not_found")
     return {"status": "rejected"}
 
 
 @router.post("/paper-trading/manual-ready/{manual_id}/dismiss")
-def dismiss_manual_ready(manual_id: str) -> dict:
+def dismiss_manual_ready(manual_id: str, body: OwnerNote | None = None) -> dict:
     """P2 — kuyruktan çıkar (rejection KAYDETMEZ; sonraki tick'te yeniden düşebilir)."""
     with paper_state.transaction("api:manual_ready_dismiss") as ps:
-        if not manual_queue.dismiss(ps, manual_id):
+        if not manual_queue.dismiss(ps, manual_id, note=body.note if body else None):
             raise HTTPException(status_code=404, detail="not_found")
     return {"status": "dismissed"}
 
@@ -427,18 +464,13 @@ def dismiss_manual_ready(manual_id: str) -> dict:
 # Test/dev: pozisyonları sıfırla
 @router.post("/paper-trading/reset")
 def reset() -> dict:
-    # T3 — sıfırlama kilit altında (tick worker yazımıyla yarışmaz).
-    txn = paper_state.begin("api:reset")
-    try:
-        ps = paper_state._initial_state()
-        # SL/TP olmadan sadece son trade ve pozisyonları temizle, equity sıfırlama:
-        # gerçek "reset" davranışı için _initial_state yeterli
-        txn.state = ps
-        txn.commit()
-    finally:
-        txn.abort()
+    """Tam kâğıt sıfırlaması — bakım sıfırlamasıyla aynı yol (D5): önce arşiv, sonra
+    başlangıç defteri, aktif frenler kapanır. Eskiden arşiv almıyor, frenleri bırakıyordu."""
+    res = maintenance.reset_state("api_reset")
+    if res.status != "ok":
+        raise HTTPException(status_code=500, detail="; ".join(res.errors) or "reset_failed")
     paper_audit.record("STATE_REPAIRED", reason="manual_reset")
-    return _serialize_state(ps)
+    return _serialize_state(paper_state.load())
 
 
 # ── Phase 2e — owner-admin maintenance (archive / repair / reset) ─────────────

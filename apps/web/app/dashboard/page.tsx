@@ -33,6 +33,7 @@ import { SnapshotPanel } from "@/components/panels/SnapshotPanel";
 import { MarketDataPanel } from "@/components/panels/MarketDataPanel";
 import { PanelAuditPanel } from "@/components/panels/PanelAuditPanel";
 import { SystemHealthBar } from "@/components/panels/SystemHealthBar";
+import { ObservabilityPanel } from "@/components/panels/ObservabilityPanel";
 import { ReplayStatusPanel } from "@/components/panels/ReplayStatusPanel";
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
 
@@ -160,6 +161,7 @@ export default function DetailsPage() {
         <GridCell span="full">
           <TabbedBox
             tabs={[
+              { key: "obs", label: "Gözlem", node: <ObservabilityPanel /> },
               { key: "dqs", label: "Veri kalitesi", node: <DataQualityPanel /> },
               { key: "providers", label: "Sağlayıcılar", node: <ProviderStatusPanel /> },
               { key: "snapshot", label: "Snapshot", node: <SnapshotPanel /> },

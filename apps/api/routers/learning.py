@@ -4,7 +4,6 @@ POST /api/v1/learning/calibration/retrain
 from __future__ import annotations
 
 import json
-import os
 from dataclasses import asdict
 
 from fastapi import APIRouter, HTTPException
@@ -44,7 +43,6 @@ from packages.learning import (
     tf_calibration,
     tf_scoring_race,
     tf_scoring_shadow,
-    tf_target_rollback,
     tf_target_store,
     tf_target_trainer,
     tf_weight_trainer,
@@ -142,6 +140,52 @@ def get_zero_two_strategy() -> dict:
     ilk-işlem ve house-money'li PnL. Canlı skora/karara ASLA dokunmaz; kanıt biriktirir.
     Sayılar flat-veri + örtüşen işlemlerle şişebilir → güven için ileri-veri şart."""
     return zero_two_strategy.viewmodel()
+
+@router.get("/learning/champion-replay")
+def get_champion_replay() -> dict:
+    """Şampiyon / aday kayıttan replay (ln_champ, salt ölçüm): bekleyen ağırlık önerisi
+    karar kaydındaki gerçek modül skorlarıyla canlı ağırlığa karşı; plasebo ve 'hep aşağı'
+    yan yana, fark gün kümeli %95 aralıkla. Terfi kararı owner'da."""
+    from packages.learning import champion_replay
+
+    return champion_replay.viewmodel()
+
+
+@router.get("/learning/reaction-study")
+def get_reaction_study() -> dict:
+    """Bilanço tepkisi ve yön matrisi düzeltme önerisi (rs_newsstudy): sürpriz yönü sonraki
+    tepkiyi bildi mi; öneriler owner onayı bekler (salt ölçüm)."""
+    from packages.learning import reaction_study
+
+    return reaction_study.report()
+
+
+@router.get("/learning/owner-feedback")
+def get_owner_feedback() -> dict:
+    """İnsan geri bildirimi (ln_feedback): owner'ın onayladığı, reddettiği, kenara koyduğu
+    ve bakılmadan süresi dolan adaylar karşı-olgu defterindeki net R'leriyle; gerekçeler."""
+    from packages.learning import owner_feedback
+
+    return owner_feedback.report()
+
+
+@router.get("/learning/research-report")
+def get_research_report() -> dict:
+    """Araştırma raporu (rs_reports): performans, karne, replay + yürüyen test, stres,
+    kapı karşı-olgu ve rejim tek belgede; sürüm damgası ve içerik özeti (report_id)."""
+    from packages.learning import research_report
+
+    return research_report.build()
+
+
+@router.get("/learning/research-report.csv")
+def get_research_report_csv(section: str | None = None) -> Response:
+    """Aynı rapor uzun biçimli CSV (report_id, bölüm, anahtar, değer)."""
+    from packages.learning import research_report
+
+    rep = research_report.build()
+    return Response(content=research_report.to_csv(rep, section), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="research_report_{rep["report_id"]}.csv"'})
 
 
 @router.get("/learning/council")
@@ -289,10 +333,9 @@ def get_threshold_ab(
 
 @router.get("/learning/threshold-autotune")
 def get_threshold_autotune() -> dict:
-    """CP4 (final) — otonom eşik trainer durumu (observe). Allowlist eşikleri,
-    aktif runtime override'lar, izlenen apply (rollback), geçmiş + edge/flag durumu.
-    Flag `THRESHOLD_AUTOTUNE` OFF iken hiçbir eşik oto-uygulanmaz (bayt-aynı); AÇIK
-    iken trainer backtest-doğrulamalı + edge STABLE + rollback'li dar-bant oto uygular."""
+    """Eşik önericisi durumu (observe). Allowlist eşikleri ve öneri geçmişi.
+    Otomatik uygulama yok (21 Kasım 2026 owner kararı): `enabled` daima false,
+    aktif override yok; canlı eşik yalnız owner'ın config dosyasından gelir."""
     return threshold_trainer.status_viewmodel()
 
 
@@ -372,15 +415,9 @@ def get_tf_targets() -> dict:
     effective: dict[str, dict[str, float]] = {}
     for tf in ("15m", "1h", "4h", "1d"):
         effective[tf] = te._tf_params(tf)
-    # CP4 slice 2 — edge-gate + outcome-rollback durumu (observe). Gate flag açıksa
-    # geometri auto-apply yalnız edge STABLE iken olur ve her apply izlenir.
-    gate_on = os.environ.get("TF_TARGET_EDGE_GATE", "1").strip().lower() not in {
-        "0", "false", "no", "off", ""
-    }
-    rb = tf_target_rollback.load()
     # CP4 slice 3 — öğrenilen per-TF trailing çarpanı (açılışta tier.trail_distance ×).
     trail = {
-        "enabled": te.trail_autotune_enabled(),
+        "enabled": True,
         "guardrail": {
             "min": tf_target_store.GUARDRAIL["trail_mult"][0],
             "max": tf_target_store.GUARDRAIL["trail_mult"][1],
@@ -391,7 +428,7 @@ def get_tf_targets() -> dict:
     }
     return {
         "enabled": te.tf_targets_enabled(),
-        "auto_apply_band_pct": tf_target_store.AUTO_APPLY_BAND_PCT,
+        "auto_apply_band_pct": 0.0,  # 26 Kasım 2026: oto-uygulama yok; alan L4-B'de kalkar
         "guardrail": {
             k: {"min": v[0], "max": v[1]}
             for k, v in tf_target_store.GUARDRAIL.items()
@@ -400,38 +437,28 @@ def get_tf_targets() -> dict:
         "store_current": dict(current),
         "pending": store_data.get("pending"),
         "history": list(store_data.get("history") or [])[:10],
-        "edge_gate": {
-            "enabled": gate_on,
-            "safe_to_autotune": bool(edge_report.report().get("safe_to_autotune")),
-            "active_monitor": rb.get("active"),
-            "rollback_history": list(rb.get("history") or [])[:5],
-        },
         "trail_autotune": trail,
         # Denetim 2026-07-03 additive — TF-başı eğitim kapsamı: hangi TF'te
         # yeterli AUTO kanıtı var? 1d gibi eksikler dürüstçe UNTRAINED görünür
         # (kanıt havuzlama / eşik indirme YOK).
         "coverage": _tf_target_coverage(),
-        "trainer_inputs": {
-            "auto_only_enabled": tf_target_trainer.auto_only_enabled(),
-            "forensics_nudge_enabled": tf_target_trainer.forensics_nudge_enabled(),
-        },
+        # 26 Kasım 2026: iki bayrak kalktı; eğitici hep AUTO kohortla, sabit adımla.
+        "trainer_inputs": {"auto_only_enabled": True, "forensics_nudge_enabled": False},
     }
 
 
 def _tf_target_coverage() -> dict:
     """TF-başı trainer kanıt sayımı (AUTO kohort vs verified).
 
-    status trainer'ın FİİLEN kullandığı sayıya bakar: TF_TARGET_AUTO_ONLY
-    açıkken auto_n, kapalıyken verified_n — gösterge makinenin gerçeğini söyler.
+    status trainer'ın FİİLEN kullandığı sayıya (auto_n) bakar.
     """
     outs = outcomes_mod.outcomes_from_state()
-    auto_only = tf_target_trainer.auto_only_enabled()
     cov: dict[str, dict] = {}
     for tf in ("15m", "1h", "4h", "1d"):
         items = [o for o in outs if o.timeframe == tf]
         auto_n = sum(1 for o in items if cohorts.classify(o) == cohorts.AUTO)
         verified_n = sum(1 for o in items if o.data_verified)
-        n_used = auto_n if auto_only else verified_n
+        n_used = auto_n
         cov[tf] = {
             "auto_n": auto_n,
             "verified_n": verified_n,
@@ -498,7 +525,15 @@ def get_subsignal_scorecard() -> dict:
     ürettiği izole artifact'ı sunar: sinyal × TF ileri-getiri ayrışımı
     (edge_ratio / taban-çizgisi / iki-yarı kararlılık / verdict). Artifact
     yoksa/bozuksa status=NO_DATA — sahte veri uydurulmaz. Canlı karara dokunmaz."""
-    out: dict = {"enabled": subsignal_scorecard.enabled()}
+    from packages.scoring import tf_scoring_v2
+
+    mutes = tf_scoring_v2.mutes_config()
+    out: dict = {
+        "enabled": subsignal_scorecard.enabled(),
+        # kh_signals: owner'ın susturduğu çiftler (karne ölçer, oy almaz).
+        "muted": {tf: sorted(n) for tf, n in tf_scoring_v2.muted_signals().items()},
+        "muted_approved_at": mutes.get("approved_at"),
+    }
     try:
         path = subsignal_scorecard.artifact_path()
         if not path.exists():
@@ -515,7 +550,7 @@ def get_tf_scoring_shadow() -> dict:
     ürettiği izole artifact'ı sunar: sembol başına hava (UP/DOWN + verimlilik),
     BİRİNCİL rejim-anahtarlı yön, KONTROL eski-harman yönü, sürücü sinyaller.
     Artifact yoksa/bozuksa status=NO_DATA. Canlı karara dokunmaz."""
-    out: dict = {"enabled": tf_scoring_shadow.enabled()}
+    out: dict = {}
     try:
         path = tf_scoring_shadow.artifact_path()
         if not path.exists():
@@ -528,11 +563,10 @@ def get_tf_scoring_shadow() -> dict:
 
 @router.get("/learning/tf-scoring-race")
 def get_tf_scoring_race() -> dict:
-    """R5 — tf_scoring_v2 gölge YARIŞ raporu (read-only). Gölge yönlerini
-    gerçekleşen ileri-getiriyle puanlayan defterin raporu: yeni beyin vs eski
-    harman vs taban (buy-hold) isabet/getiri + terfi kriteri (READY→owner paketi).
-    Rapor yoksa/bozuksa status=NO_DATA. Canlı karara dokunmaz — KIRMIZI ÇİZGİ."""
-    out: dict = {"enabled": tf_scoring_shadow.enabled()}
+    """Teknik oy yarışı raporu (read-only): canlı oy, v4 (gölge), yedek, hep yukarı, hep
+    aşağı ve plasebo isabet/getiri; v4 − canlı gün kümeli aralığı. Rapor yoksa/bozuksa
+    status=NO_DATA. Canlı karara dokunmaz."""
+    out: dict = {}
     try:
         path = tf_scoring_race.report_path()
         if not path.exists():

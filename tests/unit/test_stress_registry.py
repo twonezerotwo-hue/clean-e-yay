@@ -53,12 +53,43 @@ def test_unpriced_and_empty_book(prices):
     assert stress.report(_state())["status"] == "NO_EXPOSURE"
 
 
+def test_named_scenarios_apply_real_shocks_and_suggest_scale(prices):
+    # BTC long 50k: COVID penceresi −%33,4 → 16.700$ = %16,7 sermaye (> %8 düşüş sınırı);
+    # 2008'de BTC yok → kapsam dışı, tahmin konmaz.
+    pos = SimpleNamespace(symbol="BTCUSD", side="long", size_usd=50_000.0)
+    out = stress.report(_state(pos))
+    by = {r["name"]: r for r in out["scenarios"]}
+    assert by["covid_2020"]["loss_pct"] == pytest.approx(16.7, abs=1e-2)
+    assert by["covid_2020"]["worst_day_loss_pct"] == pytest.approx(18.585, abs=1e-2)
+    assert by["covid_2020"]["exceeds_drawdown_limit"] is True
+    assert by["gfc_2008"]["covered"] == [] and by["gfc_2008"]["uncovered"] == ["BTCUSD"]
+    sug = out["limit_suggestion"]
+    # en sıkı: COVID en ters günü 18,585 → 2 / 18,585 = 0,108
+    assert sug["exposure_scale"] == pytest.approx(2 / 18.585, abs=1e-3) and sug["binding"] == "covid_2020:day"
+    # short tarafta en ters gün penceredeki en iyi gün (+%18,19)
+    short = SimpleNamespace(symbol="BTCUSD", side="short", size_usd=50_000.0)
+    s_by = {r["name"]: r for r in stress.report(_state(short))["scenarios"]}
+    assert s_by["covid_2020"]["loss_pct"] == pytest.approx(-16.7, abs=1e-2)
+    assert s_by["covid_2020"]["worst_day_loss_pct"] == pytest.approx(9.095, abs=1e-2)
+
+
+def test_scenarios_even_without_archive(prices):
+    pos = SimpleNamespace(symbol="XLP", side="long", size_usd=10_000.0)
+    out = stress.report(_state(pos))
+    assert out["status"] == "NO_DATA"
+    by = {r["name"]: r for r in out["scenarios"]}
+    assert by["gfc_2008"]["loss_pct"] == pytest.approx(2.422, abs=1e-3)
+    assert out["limit_suggestion"]["exposure_scale"] == 1.0
+
+
 def test_registry_lists_versions():
     snap = registry.snapshot()
     assert {"code", "config", "weights", "models", "prompts", "learning_engines"} <= set(snap)
     assert snap["prompts"]["chat"] and snap["models"]["ollama"]
     assert snap["learning_engines"]["subsignal_scorecard"].startswith("subsignal_scorecard")
     assert set(snap["history"]) == {"weights", "tf_targets", "guards", "flags"}
+    assert snap["flag_lifetimes"]["DISCOVERY_SCAN_ENABLED"]["review_by"]
+    assert snap["data_licenses"]["yfinance"]["third_party_display"] == "no"
 
 
 def test_tick_stage_metrics_from_heartbeat(tmp_path, monkeypatch):

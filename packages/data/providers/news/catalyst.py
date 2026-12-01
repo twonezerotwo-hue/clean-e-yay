@@ -14,6 +14,7 @@ Politika ([docs/DATA_POLICY.md], [docs/SAFETY_RULES.md]):
 """
 from __future__ import annotations
 
+import logging
 import re
 from datetime import datetime, timedelta
 from typing import Final
@@ -29,6 +30,8 @@ from packages.data.types import (
     Timeframe,
     utcnow,
 )
+
+log = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # event_type sınıflandırma — sıralı kural seti (ilk eşleşen kazanır).
@@ -172,7 +175,10 @@ _RULES: Final[dict[CatalystEventType, dict]] = {
     "inflation_data": {
         "half_life_min": 90,
         "timeframes": ["15m", "1h", "4h"],
-        "default_assets": ["DXY", "XAUUSD", "BTCUSD", "US10Y"],
+        # Inflation/rates shocks reprice both precious metals.  Silver was
+        # missing here, so the headline could be captured while XAGUSD never
+        # reached the risk/technical confirmation path.
+        "default_assets": ["DXY", "XAUUSD", "XAGUSD", "BTCUSD", "US10Y"],
         "base_action": "CAUTION",
         "bias_kind": "sentiment",
     },
@@ -180,7 +186,7 @@ _RULES: Final[dict[CatalystEventType, dict]] = {
     "jobs_data": {
         "half_life_min": 90,
         "timeframes": ["15m", "1h", "4h"],
-        "default_assets": ["DXY", "XAUUSD", "BTCUSD", "US10Y"],
+        "default_assets": ["DXY", "XAUUSD", "XAGUSD", "BTCUSD", "US10Y"],
         "base_action": "CAUTION",
         "bias_kind": "sentiment",
     },
@@ -188,7 +194,7 @@ _RULES: Final[dict[CatalystEventType, dict]] = {
     "central_bank": {
         "half_life_min": 240,
         "timeframes": ["15m", "1h", "4h", "1d"],
-        "default_assets": ["DXY", "XAUUSD", "BTCUSD", "US10Y", "VIX"],
+        "default_assets": ["DXY", "XAUUSD", "XAGUSD", "BTCUSD", "US10Y", "VIX"],
         "base_action": "CAUTION",
         "bias_kind": "sentiment",
     },
@@ -351,7 +357,8 @@ def build_impact(
         from packages.data.providers.news.article_enrichment import context_for
 
         analysis_text, article = context_for(headline)
-    except Exception:
+    except Exception as exc:
+        log.warning("catalyst: article context failed, title used: %s", type(exc).__name__)
         analysis_text, article = headline.title, None
     title = analysis_text or headline.title
     rumor = is_rumor(title)
@@ -401,6 +408,10 @@ def build_impact(
         headline_id=headline.id,
         event_type=event_type,
         surprise_level=surprise,
+        # This is a headline/body heuristic, not an official release
+        # surprise.  Keeping the provenance explicit prevents the macro
+        # engine from treating article language as actual-vs-consensus data.
+        surprise_kind="news_heuristic" if surprise else "unavailable",
         affected_assets=assets,
         expected_half_life_minutes=half_life,
         affected_timeframes=timeframes,

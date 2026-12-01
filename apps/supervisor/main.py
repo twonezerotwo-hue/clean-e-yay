@@ -26,6 +26,7 @@ import logging
 import os
 import sys
 import time
+from datetime import UTC, datetime, timedelta
 
 _log = logging.getLogger("apps.supervisor")
 
@@ -51,6 +52,53 @@ async def _learning_loop(stop: asyncio.Event, interval: int) -> None:
     _log.info("learning loop stopped")
 
 
+# op_runtime — takılan tick bekçisi. Tick iş parçacığı (ör. yanıt vermeyen bir ağ
+# çağrısında) bu süreyi aşarsa süreç çıkar; yerelde keeper, AWS'te systemd
+# (restart-always) onu yeniden kaldırır. API sağlıklı göründüğü için başka hiçbir
+# şey bu durumu yakalamıyordu. Olağan tick ~35 sn; eşik 15 dk.
+TICK_STALL_SEC = 900.0
+_TICK_INFLIGHT: dict[str, float | None] = {"since": None}
+
+
+def _stalled(now: float, since: float | None, limit: float = TICK_STALL_SEC) -> bool:
+    return since is not None and now - since > limit
+
+
+async def _tick_watchdog(stop: asyncio.Event, check_every: float = 60.0,
+                         limit: float = TICK_STALL_SEC, exit_fn=os._exit) -> None:
+    while not stop.is_set():
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=check_every)
+        except TimeoutError:
+            pass
+        since = _TICK_INFLIGHT["since"]
+        if not stop.is_set() and _stalled(time.monotonic(), since, limit):
+            _log.critical("tick %.0f sn'dir bitmedi — süreç yeniden başlatılmak üzere çıkıyor",
+                          time.monotonic() - (since or 0.0))
+            exit_fn(70)
+            return
+
+
+async def _crypto_stream(stop: asyncio.Event) -> None:
+    """src_crypto: Kraken WebSocket mum akışı (REST yalnız boşluk doldurur)."""
+    from packages.data.providers.ohlcv import kraken_ws
+
+    try:
+        await kraken_ws.run(stop)
+    except Exception:
+        _log.exception("kraken ws stream stopped")
+
+
+async def _binance_stream(stop: asyncio.Event) -> None:
+    """src_crypto: Binance WebSocket mum akışı (Binance'in birincil olduğu kriptolar)."""
+    from packages.data.providers.ohlcv import binance_ws
+
+    try:
+        await binance_ws.run(stop)
+    except Exception:
+        _log.exception("binance ws stream stopped")
+
+
 def _run_tick_once_blocking() -> None:
     """tick_worker.run_once'ı bu thread'in kendi event loop'unda koş."""
     from apps.tick_worker import main as tick
@@ -74,12 +122,18 @@ async def _tick_loop(stop: asyncio.Event, interval: int, min_rest: float = 10.0)
     en az 10 sn → ~34 sn tick ile kararlar ~44 sn'de bir).
     """
     from apps.tick_worker import main as tick
+    from packages.ops import tick_trigger
 
     _log.info("tick loop started, interval=%ds min_rest=%.0fs", interval, min_rest)
     locked = False
+    # kh_trigger + dp_snapshot: tur bar kapanışında, makro açıklamada ya da olay günlüğündeki
+    # güçlü haber etiketinde erken koşar; döngü aralığı toplu tarama, min_rest korunur.
+    watch = tick_trigger.EventWatch()
+    reason = "start"
     try:
         while not stop.is_set():
             cycle_start = time.monotonic()
+            tick_trigger.record(reason)
             if not locked:
                 try:
                     tick._acquire_single_instance()
@@ -89,21 +143,44 @@ async def _tick_loop(stop: asyncio.Event, interval: int, min_rest: float = 10.0)
                     # defteri ayrıştırır; o ölene kadar tick atlanır, API sürer.
                     _log.error("tick atlandı — %s", exc)
             if locked:
+                _TICK_INFLIGHT["since"] = time.monotonic()
                 try:
                     await asyncio.to_thread(_run_tick_once_blocking)
                 except Exception:
                     _log.exception("tick run_once failed")
-            # Döngü aralığı: iş süresini beklemeden düşerek hedefe hizala; ama en az
-            # min_rest dinlen (uzun tick'ler arka arkaya koşmasın).
+                finally:
+                    _TICK_INFLIGHT["since"] = None
+            # Döngü aralığı (toplu tarama): döngü başı + interval, ama en az min_rest dinlen
+            # (uzun tick'ler arka arkaya koşmasın); olay/bar/açıklama daha erken uyandırabilir.
             remaining = _rest_seconds(interval, time.monotonic() - cycle_start, min_rest)
-            try:
-                await asyncio.wait_for(stop.wait(), timeout=remaining)
-            except TimeoutError:
-                pass
+            now_wall = datetime.now(UTC)
+            reason = await tick_trigger.wait_next(
+                stop, watch, last_end=now_wall, interval_sec=interval,
+                sweep_at=now_wall + timedelta(seconds=remaining), min_gap=min_rest)
     finally:
         if locked:
             tick._release_single_instance()
     _log.info("tick loop stopped")
+
+
+async def _warm_cockpit(server, wait_tick_sec: float, timeout: float = 120.0) -> None:
+    """API dinlemeye başlayınca kokpit özetini bir kez arka planda derletir.
+
+    Yeniden başlatmadan sonra ilk ekran soğuk derlemeyi kendisi başlatmaz;
+    süren derlemeyi bekler. Tick çalışıyorsa derleme tick'in ilk piyasa
+    görüntüsünü kullanır (aynı veri iki kez çekilmez). Salt okuma.
+    """
+    deadline = time.monotonic() + timeout
+    while not getattr(server, "started", False):
+        if time.monotonic() > deadline:
+            return
+        await asyncio.sleep(0.5)
+    try:
+        from apps.api.routers import cockpit
+
+        cockpit.warm(wait_tick_sec)
+    except Exception:
+        _log.exception("cockpit warm-up skipped")
 
 
 async def _serve() -> None:
@@ -120,17 +197,32 @@ async def _serve() -> None:
     stop = asyncio.Event()
     tasks: list[asyncio.Task] = []
 
-    if _env_truthy("RUN_WORKERS", "true"):
+    workers_on = _env_truthy("RUN_WORKERS", "true")
+    if workers_on:
         from apps.tick_worker.main import INTERVAL as tick_interval
 
         interval = int(os.environ.get("LEARNING_INTERVAL_SEC", "300"))
         tasks = [
             asyncio.create_task(_tick_loop(stop, tick_interval), name="tick_worker"),
             asyncio.create_task(_learning_loop(stop, interval), name="learning_loop"),
+            asyncio.create_task(_tick_watchdog(stop), name="tick_watchdog"),
+            asyncio.create_task(_crypto_stream(stop), name="kraken_ws"),
+            asyncio.create_task(_binance_stream(stop), name="binance_ws"),
         ]
         _log.info("agent ON — tick + learning workers running alongside API")
     else:
         _log.info("agent OFF (RUN_WORKERS=false) — API only")
+    try:
+        # Hızlı açılış: API dinlemeden önce son özet diskten yüklenir; ilk ekran
+        # ısıtma derlemesini beklemez (salt görüntü önbelleği).
+        from apps.api.routers import cockpit
+
+        cockpit.restore_from_disk()
+    except Exception:
+        _log.exception("cockpit disk restore skipped")
+    tasks.append(asyncio.create_task(
+        _warm_cockpit(server, wait_tick_sec=120.0 if workers_on else 0.0), name="cockpit_warm"
+    ))
 
     try:
         # uvicorn.Server.serve() SIGINT/SIGTERM'i kendi yakalar; çıkışta

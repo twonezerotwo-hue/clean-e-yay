@@ -128,9 +128,9 @@ def test_stream_manual_order_bypasses_llm_and_runs_grounded_once(
     calls = {"n": 0}
     original = llm_chat._grounded_answer
 
-    def _counting(message, ctx):
+    def _counting(message, ctx, history=None):
         calls["n"] += 1
-        return original(message, ctx)
+        return original(message, ctx, history)
 
     monkeypatch.setattr(llm_chat, "_grounded_answer", _counting)
     events = _post_stream("btc'ye 10 bin al")
@@ -219,7 +219,7 @@ def test_stream_answer_dropped_findings_returns_grounded_and_skips_cache(
 
     monkeypatch.setenv("LLM_MODE", "mock")
     _patch_live_web(monkeypatch)
-    monkeypatch.setattr(llm_client, "get_chat_client", lambda: _FakeDenyingClient())
+    monkeypatch.setattr(llm_client, "get_chat_client", lambda **_k: _FakeDenyingClient())
 
     events = list(llm_chat.stream_answer("son dakika haber ne?"))
     done = next(p for k, p in events if k == "done")
@@ -236,7 +236,7 @@ def test_stream_answer_interrupted_returns_grounded(llm_env, no_network, monkeyp
     from packages.agent.llm import client as llm_client
 
     monkeypatch.setenv("LLM_MODE", "mock")
-    monkeypatch.setattr(llm_client, "get_chat_client", lambda: _FakeInterruptedClient())
+    monkeypatch.setattr(llm_client, "get_chat_client", lambda **_k: _FakeInterruptedClient())
 
     events = list(llm_chat.stream_answer("Neden islem yok?"))
     kinds = [k for k, _ in events]

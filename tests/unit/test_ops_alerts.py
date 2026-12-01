@@ -22,7 +22,6 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setenv("BACKUP_STATUS_PATH", str(tmp_path / "backup_status.json"))
     monkeypatch.setenv("PROVIDER_QUOTA_PATH", str(tmp_path / "provider_quota.json"))
     monkeypatch.setattr(notifications, "NOTIFICATIONS_PATH", tmp_path / "notifications.jsonl")
-    quota.reset_cache()
     world = {
         "tick": {"stale": False, "age_seconds": 5.0, "duration_ms": 20_000},
         "snapshot": {"provider_status": {"kraken": {"status": "ok"}, "mock": {"status": "degraded"}}, "dqs": {"fallback_used": False}},
@@ -31,7 +30,6 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(snapshot_store, "latest", lambda: world["snapshot"])
     (tmp_path / "backup_status.json").write_text(json.dumps({"status": "OK", "last_ok_at": NOW.isoformat()}), encoding="utf-8")
     yield world
-    quota.reset_cache()
 
 
 def _sent():
@@ -74,7 +72,6 @@ def test_quota_exhausted_today_only(env, tmp_path):
     }), encoding="utf-8")
     from packages.data.providers import quota
 
-    quota.reset_cache()
     assert [k for k in alerts.collect(NOW) if k.startswith("quota:")] == ["quota:alphavantage"]
 
 
@@ -90,3 +87,16 @@ def test_backup_failure_or_too_old(env, tmp_path, status):
 def test_no_backup_status_yet_is_not_an_alarm(env, tmp_path):
     (tmp_path / "backup_status.json").unlink()
     assert "backup" not in alerts.collect(NOW)
+
+
+def test_conflict_gate_dqs_and_reconciliation_rules(env, monkeypatch):
+    """29 Kasım 2026: kapı hata turu, DQS kilidi ve mutabakat FAIL alarm verir."""
+    from packages.ops import system_health
+
+    env["tick"] = {"stale": False, "age_seconds": 5.0, "duration_ms": 20_000,
+                   "degraded_reasons": ["conflict_gate:precompute_failed"]}
+    env["snapshot"] = {"provider_status": {}, "dqs": {"status": "BLOCKED", "score": 41.0, "fallback_used": False}}
+    monkeypatch.setattr(system_health, "reconcile_identity", lambda: {"status": "FAIL", "mismatches": [{"id": "x"}]})
+    found = alerts.collect(NOW)
+    assert {"conflict_gate_precompute", "dqs_blocked", "identity_reconciliation"} <= set(found)
+    assert found["dqs_blocked"]["priority"] == "critical"

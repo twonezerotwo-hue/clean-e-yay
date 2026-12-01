@@ -8,7 +8,6 @@ PAPER_SAFE / NO_EXECUTION: yalnızca okuma + türetme; emir/karar üretmez.
 """
 from __future__ import annotations
 
-import os
 import sys
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
@@ -83,6 +82,26 @@ class CanonicalOutcome:
     # gerçek decision_log kaydı diagnostics ile açıkça damgalanır.
     provenance_complete: bool = True
     provenance_missing: list[str] = field(default_factory=list)
+
+    @property
+    def net_r(self) -> float | None:
+        """Maliyet sonrası R (26 Kasım 2026, L6): r_multiple − işlem maliyeti R'si (EV
+        kapısıyla aynı gidiş-dönüş tablosu). R'siz kayıtta None."""
+        if self.r_multiple is None:
+            return None
+        from packages.learning import benchmark
+
+        return round(self.r_multiple - benchmark.trade_cost_r(self), 4)
+
+    @property
+    def net_pnl(self) -> float:
+        """Maliyet sonrası USD (L6): pnl (brüt) − boyut × gidiş-dönüş maliyet oranı; defterin
+        22 Kasım 2026'dan beri yazdığı netle aynı formül. Boyut bilinmiyorsa brüt."""
+        if self.size_usd is None:
+            return self.pnl
+        from packages.paper.lifecycle import round_trip_cost_frac
+
+        return round(self.pnl - self.size_usd * round_trip_cost_frac(self.symbol), 4)
 
 
 def _duration_seconds(opened_at: str | None, closed_at: str | None) -> float | None:
@@ -159,6 +178,20 @@ def _trade_provenance(t: Trade) -> tuple[bool, list[str]]:
     return not missing, missing
 
 
+def _learning_pnl(gross, pnl) -> float:
+    """`pnl` alanı brüttür (maliyet öncesi). Defter 22 Kasım 2026'dan beri net tutuyor (D2);
+    p(win) ve EV yolu brütte kalır, çünkü R fiyattan hesaplanıyor ve EV kapısı maliyeti
+    ayrıca düşüyor (yoksa maliyet iki kez sayılır). "Para kazandı mı" diye bakan
+    yargıçlar (fren, hata hafızası, tarihsel edge, edge raporu, ağırlık eğiticisi,
+    gözcü, ileri sınama) 26 Kasım 2026'dan beri `net_pnl` / `net_r` okur. Legacy
+    kayıtlarda brüt alan yok; pnl_usd zaten brüt."""
+    value = gross if gross is not None else pnl
+    try:
+        return float(value or 0.0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
 def build_outcome(t: Trade) -> CanonicalOutcome:
     """Tek Trade → CanonicalOutcome (legacy default'larla; asla patlamaz)."""
     parsed = fp.parse(getattr(t, "fingerprint", None))
@@ -183,7 +216,7 @@ def build_outcome(t: Trade) -> CanonicalOutcome:
         direction=side,
         open_price=entry,
         close_price=exit_,
-        pnl=float(getattr(t, "pnl_usd", 0.0) or 0.0),
+        pnl=_learning_pnl(getattr(t, "gross_pnl_usd", None), getattr(t, "pnl_usd", None)),
         pnl_pct=pnl_pct,
         open_reason=getattr(t, "open_reason", None),
         close_reason=getattr(t, "close_reason", None),
@@ -264,7 +297,7 @@ def build_outcome_from_log_entry(entry: dict) -> CanonicalOutcome:
         direction=side,
         open_price=entry_price,
         close_price=exit_price,
-        pnl=float(outcome.get("pnl_usd") or 0.0),
+        pnl=_learning_pnl(outcome.get("gross_pnl_usd"), outcome.get("pnl_usd")),
         pnl_pct=pnl_pct,
         open_reason=opening.get("reason"),
         close_reason=exit_.get("reason"),
@@ -358,11 +391,10 @@ def learning_grade(
             and (include_exploration or not is_exploration(o))
             and not is_execution_anomaly(o)
             and bool(getattr(o, "provenance_complete", True))]
-    if (
-        "pytest" not in sys.modules
-        and os.environ.get("LEARNING_AUDIT_LEDGER_ONLY", "").strip().lower()
-        in {"1", "true", "yes", "on"}
-    ):
+    # Yalnız değişmez paper denetim defterindeki kapanışlar eğitir (26 Kasım 2026'dan
+    # beri bayraksız; eski LEARNING_AUDIT_LEDGER_ONLY iki ortamda da açıktı). Test
+    # takımı defter kurmadan sonuç ürettiği için pytest altında bu süzgeç atlanır.
+    if "pytest" not in sys.modules:
         from packages.paper import audit as paper_audit
 
         closed = paper_audit.closed_trade_ids()

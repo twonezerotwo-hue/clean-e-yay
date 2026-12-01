@@ -89,6 +89,28 @@ def collect(now: datetime | None = None) -> dict[str, dict[str, str]]:
             "body": "Karar yolundaki kaynak hata veriyor ya da bayat önbelleğe düştü.",
         }
 
+    # 29 Kasım 2026: kapsam genişletildi — kapı hata turu (K3), DQS kilidi ve
+    # kimlik mutabakatı FAIL de alarm konusu (eskiden yalnız sağlık ucundaydı).
+    if "conflict_gate:precompute_failed" in (tick.get("degraded_reasons") or []):
+        found["conflict_gate_precompute"] = {
+            "priority": "high",
+            "title": "Çakışma kapısı ön hesabı hata verdi",
+            "body": "Son tick turunda ajan zinciri hata verdi; sert kapılı profillerde (INTRADAY, TACTICAL) o tur yeni açılış yapılmadı.",
+        }
+    if str(dqs.get("status") or "").upper() == "BLOCKED":
+        found["dqs_blocked"] = {
+            "priority": "critical",
+            "title": "Veri kalitesi kilitli (DQS)",
+            "body": f"Son anlık görüntüde DQS {dqs.get('score')}; RiskGate yeni açılışı durduruyor.",
+        }
+    recon = system_health.reconcile_identity()
+    if recon.get("status") == "FAIL":
+        found["identity_reconciliation"] = {
+            "priority": "high",
+            "title": "Kart ↔ pozisyon mutabakatı FAIL",
+            "body": f"{len(recon.get('mismatches') or [])} uyuşmazlık: açık pozisyon, kart ya da karar kaydı birbirini tutmuyor.",
+        }
+
     today = now.strftime("%Y-%m-%d")
     for name, row in quota.usage().items():
         per_day = int(row.get("per_day") or 0)
@@ -127,6 +149,7 @@ def evaluate(now: datetime | None = None) -> dict[str, Any]:
     found = collect(now)
     state = _load_state()
     out: list[Notification] = []
+    episodes: list[dict] = []   # op_obs: alarm geçmişi (açıldı / hatırlatma / düzeldi)
 
     def note(priority: str, title: str, body: str) -> None:
         out.append(Notification(
@@ -140,15 +163,26 @@ def evaluate(now: datetime | None = None) -> dict[str, Any]:
         if not row.get("active"):
             note(alert["priority"], alert["title"], alert["body"])
             state[key] = {"active": True, "since": now.isoformat(), "last_sent": now.isoformat(), "title": alert["title"]}
+            episodes.append({"key": key, "event": "raised", "at": now.isoformat(), "title": alert["title"]})
         elif last_sent is None or now - last_sent >= _repeat():
             note(alert["priority"], alert["title"] + " (sürüyor)", alert["body"])
             row["last_sent"] = now.isoformat()
+            episodes.append({"key": key, "event": "repeat", "at": now.isoformat()})
     for key, row in state.items():
         if row.get("active") and key not in found:
             note("low", "Düzeldi: " + str(row.get("title") or key), f"{row.get('since')} başlayan sorun giderildi.")
             row["active"] = False
             row["resolved_at"] = now.isoformat()
+            since = _parse(row.get("since"))
+            episodes.append({"key": key, "event": "resolved", "at": now.isoformat(),
+                             "duration_sec": round((now - since).total_seconds()) if since else None})
 
     append_many(out)
+    if episodes:
+        from packages.ops.observability import history_path
+        from packages.ops.store import append_jsonl_rotating
+
+        for ep in episodes:
+            append_jsonl_rotating(history_path(), ep, max_bytes=2 * 1024 * 1024)
     write_text_atomic(_state_path(), json.dumps(state, ensure_ascii=False, indent=2))
     return {"active": sorted(found), "sent": len(out)}

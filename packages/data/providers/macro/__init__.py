@@ -16,6 +16,7 @@ import urllib.request
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from packages.data.providers import connector
 from packages.data.types import Catalyst, utcnow
 
 _BLS_ENDPOINT = "https://api.bls.gov/publicAPI/v2/timeseries/data/"
@@ -86,9 +87,9 @@ _CACHE: tuple[float, list[Catalyst]] | None = None
 
 
 def _enabled() -> bool:
-    if os.environ.get("TEST_USE_MOCK", "").lower() == "true":
-        return False
-    return os.environ.get("MACRO_OFFICIAL_SHADOW", "true").lower() not in {"0", "false", "no", "off"}
+    # Test/fixture modunda ağa çıkılmaz (sağlayıcılarla aynı kural). Eski kapatma
+    # anahtarı MACRO_OFFICIAL_SHADOW 25 Kasım 2026'da kalktı.
+    return os.environ.get("TEST_USE_MOCK", "").lower() != "true"
 
 
 def _ttl() -> float:
@@ -150,7 +151,7 @@ def _json_request(url: str, *, payload: dict[str, Any] | None = None) -> dict[st
         headers={"User-Agent": _USER_AGENT, "Accept": "application/json", "Content-Type": "application/json"},
         method="POST" if payload is not None else "GET",
     )
-    with urllib.request.urlopen(request, timeout=_TIMEOUT_SEC) as response:
+    with connector.urlopen(request, timeout=_TIMEOUT_SEC) as response:
         return json.loads(response.read().decode("utf-8"))
 
 
@@ -312,7 +313,7 @@ def list_releases(*, now: datetime | None = None) -> list[Catalyst]:
     global _CACHE
     if not _enabled():
         for name in _STATUS:
-            _mark(name, status="disabled", error="MACRO_OFFICIAL_SHADOW disabled")
+            _mark(name, status="disabled", error="fixture mode: no network")
         return []
     reference = now or utcnow()
     cached = _CACHE

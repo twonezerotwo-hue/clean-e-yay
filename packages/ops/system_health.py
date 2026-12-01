@@ -101,6 +101,24 @@ def _worker_view(name: str, threshold_sec: int, now: datetime) -> dict:
     return view
 
 
+def reconcile_identity() -> dict:
+    """Kart ↔ pozisyon ↔ karar kaydı kimlik mutabakatı (sağlık ve alarm ortak okur)."""
+    try:
+        from packages.notifications import list_recent
+        from packages.paper import reconciliation, ticket
+        from packages.paper import state as paper_state
+
+        paper_state_view = paper_state.load()
+        return reconciliation.reconcile(
+            tickets=ticket.load_last(),
+            positions=[p.__dict__ for p in paper_state_view.open_positions],
+            notifications=[n.to_dict() for n in list_recent(limit=200)],
+            decision_lookup=reconciliation.decision_recorded,
+        )
+    except Exception:
+        return {"status": "UNAVAILABLE", "score": None, "paper_safe": True, "no_execution": True}
+
+
 def _provider_summary(
     provider_status: dict, *, decision_fallback_used: bool | None = None
 ) -> dict:
@@ -117,7 +135,10 @@ def _provider_summary(
     }
     # BLS is additive evidence only while causal decision application is off;
     # its public endpoint status must not inherit a quote fallback's severity.
-    always_observation = {"macro_bls"}
+    # calendar_web: doğrulanmamış beklenti gözlemi. options_deribit: tick'in opsiyonel
+    # sağlayıcısı (S1-4); erişim sorunu tick'i DEGRADED yapmıyordu ama API'yi
+    # sürekli "degraded" gösteriyordu (29 Kasım 2026: iki görünüm hizalandı).
+    always_observation = {"macro_bls", "calendar_web", "options_deribit"}
     for name, info in (provider_status or {}).items():
         raw = info.get("status") if isinstance(info, dict) else info
         st = str(raw or "unknown").lower()
@@ -196,9 +217,11 @@ def _registry_runtime_summary(provider_status: dict | None) -> dict:
         "bls_public_api": {"bls_public_api", "macro_bls"},
         "eia_api": {"eia_api", "macro_eia"},
         "rss": {"rss", "news", "geo_news"},
-        "investing_web_calendar": {"investing_web_calendar", "calendar", "calendar_web"},
-        "investing_web_calendar_plus_news": {
-            "investing_web_calendar_plus_news", "calendar", "calendar_web", "news", "geo_news",
+        # Benzinga başlıkları "news" sağlayıcı durumuna katılır (2026-11-13).
+        "benzinga": {"benzinga", "news"},
+        "forexfactory_calendar": {"forexfactory_calendar", "calendar", "calendar_web"},
+        "forexfactory_calendar_plus_news": {
+            "forexfactory_calendar_plus_news", "calendar", "calendar_web", "news", "geo_news",
         },
     }
     policy_only = {"packages.macro.evidence", "packages.macro.correlation"}
@@ -208,9 +231,24 @@ def _registry_runtime_summary(provider_status: dict | None) -> dict:
         registry_rows = []
     expected = {str(row.get("fetcher") or "").lower() for row in registry_rows if isinstance(row, dict)}
     expected.discard("")
+    # Yedek kaynaklar yalnız birincil düşünce çağrılır; çağrılmamaları eksiklik değildir.
+    fallback_only = {
+        str(row.get("fetcher") or "").lower()
+        for row in registry_rows
+        if isinstance(row, dict) and row.get("role") == "fallback"
+    }
+    # Kanıt kaynakları (src_alt/src_ref/src_fund) öğrenme turunda çalışır, anlık görüntünün
+    # sağlayıcı durumunda görünmez; eksik sayılmaz.
+    evidence_only = {
+        str(row.get("fetcher") or "").lower()
+        for row in registry_rows
+        if isinstance(row, dict) and row.get("role") == "evidence"
+    } - {f for f in expected if any(r.get("fetcher") == f and r.get("role") != "evidence"
+                                    for r in registry_rows if isinstance(r, dict))}
     missing = sorted(
         fetcher for fetcher in expected
-        if fetcher not in policy_only and not (fetcher_aliases.get(fetcher, {fetcher}) & observed)
+        if fetcher not in policy_only and fetcher not in fallback_only and fetcher not in evidence_only
+        and not (fetcher_aliases.get(fetcher, {fetcher}) & observed)
     )
     mapped_runtime = set().union(*(fetcher_aliases.get(fetcher, {fetcher}) for fetcher in expected))
     return {
@@ -219,6 +257,8 @@ def _registry_runtime_summary(provider_status: dict | None) -> dict:
         "runtime_providers": sorted(runtime),
         "unknown_fetchers": missing,
         "policy_only_fetchers": sorted(expected & policy_only),
+        "fallback_fetchers": sorted(fallback_only),
+        "evidence_fetchers": sorted(evidence_only),
         "unregistered_runtime_providers": sorted(runtime - mapped_runtime),
         "status": "OK" if not missing else "INCOMPLETE",
     }
@@ -319,19 +359,7 @@ def build_system_health() -> dict:
         }
     except Exception:
         learning_readiness = {"status": "UNAVAILABLE", "score": None}
-    try:
-        from packages.notifications import list_recent
-        from packages.paper import reconciliation, ticket
-        from packages.paper import state as paper_state
-
-        paper_state_view = paper_state.load()
-        identity_reconciliation = reconciliation.reconcile(
-            tickets=ticket.load_last(),
-            positions=[p.__dict__ for p in paper_state_view.open_positions],
-            notifications=[n.to_dict() for n in list_recent(limit=200)],
-        )
-    except Exception:
-        identity_reconciliation = {"status": "UNAVAILABLE", "score": None, "paper_safe": True, "no_execution": True}
+    identity_reconciliation = reconcile_identity()
 
     active = halt_store.active_halts()
     risk_halt_status = {

@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api, type ChartTimeframe, type UpdateRiskPlanRequest } from "@/lib/api/client";
+import type { RiskProfileUpdate } from "@/types/owner-views";
 import type {
   AgentMatrix,
   ChatTurn,
@@ -94,13 +95,106 @@ export const usePaperTradingState = () => {
 export const useClosePaperPosition = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (positionId: string) => api.closePaperPosition(positionId),
+    // Komut servisi (sv_command): ikinci tıklama, ilk tıklamada sunucunun verdiği kodla onaylar.
+    mutationFn: (code: string) => api.confirmCommand(code),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: qk.paperTradingState });
       void queryClient.invalidateQueries({ queryKey: qk.cockpitBrief });
       void queryClient.invalidateQueries({ queryKey: qk.decisionMatrix });
     },
   });
+};
+
+// Onay kuyruğu — tick adayı kuyruğa koyar; owner onaylar/reddeder/geçer. Aday bir bar yaşar.
+export const useManualReady = () => {
+  const policy = usePanelQueryPolicy(30_000);
+  return useQuery({
+    queryKey: qk.manualReady,
+    queryFn: api.manualReady,
+    staleTime: 15_000,
+    ...policy,
+  });
+};
+
+export const useManualReadyAction = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      manualId,
+      action,
+      note,
+    }: {
+      manualId: string;
+      action: "approve" | "reject" | "dismiss";
+      note?: string;
+    }) => api.manualReadyAction(manualId, action, note),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: qk.manualReady });
+      void queryClient.invalidateQueries({ queryKey: qk.paperTradingState });
+      void queryClient.invalidateQueries({ queryKey: qk.cockpitBrief });
+      void queryClient.invalidateQueries({ queryKey: qk.decisionMatrix });
+    },
+  });
+};
+
+// Karar zinciri — tick 30 sn'de bir yayımlar; tick.complete ayrıca matrisi tazeler.
+export const useDecisionChain = (symbol: string | null) => {
+  const policy = usePanelQueryPolicy(30_000);
+  return useQuery({
+    queryKey: qk.decisionChain(symbol ?? ""),
+    queryFn: () => api.decisionChain(symbol ?? ""),
+    enabled: Boolean(symbol),
+    staleTime: 15_000,
+    ...policy,
+  });
+};
+
+export const useRiskProfile = () => {
+  const policy = usePanelQueryPolicy(120_000);
+  return useQuery({ queryKey: qk.riskProfile, queryFn: api.riskProfile, staleTime: 60_000, ...policy });
+};
+
+export const useUpdateRiskProfile = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: RiskProfileUpdate) => api.updateRiskProfile(body),
+    onSuccess: (data) => queryClient.setQueryData(qk.riskProfile, data),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: qk.riskProfile });
+      void queryClient.invalidateQueries({ queryKey: qk.decisionMatrix });
+    },
+  });
+};
+
+export const useAdminRegistry = () => {
+  const policy = usePanelQueryPolicy(300_000);
+  return useQuery({ queryKey: qk.adminRegistry, queryFn: api.adminRegistry, staleTime: 120_000, ...policy });
+};
+
+export const useChampionReplay = () => {
+  const policy = usePanelQueryPolicy(300_000);
+  return useQuery({ queryKey: qk.championReplay, queryFn: api.championReplay, staleTime: 120_000, ...policy });
+};
+
+// Dış veri kaynakları — saatlik/günlük yenilenir; panel 10 dakikada bir okur.
+export const useAltData = () => {
+  const policy = usePanelQueryPolicy(600_000);
+  return useQuery({ queryKey: qk.altData, queryFn: api.altData, staleTime: 300_000, ...policy });
+};
+
+export const useReferenceData = () => {
+  const policy = usePanelQueryPolicy(600_000);
+  return useQuery({ queryKey: qk.referenceData, queryFn: api.referenceData, staleTime: 300_000, ...policy });
+};
+
+export const useFundamentals = () => {
+  const policy = usePanelQueryPolicy(600_000);
+  return useQuery({ queryKey: qk.fundamentals, queryFn: api.fundamentals, staleTime: 300_000, ...policy });
+};
+
+export const useObservability = () => {
+  const policy = usePanelQueryPolicy(60_000);
+  return useQuery({ queryKey: qk.observability, queryFn: api.observability, staleTime: 30_000, ...policy });
 };
 
 export const useUpdatePaperPositionRiskPlan = () => {

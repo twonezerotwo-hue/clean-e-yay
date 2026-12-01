@@ -77,6 +77,9 @@ export interface SubsignalScorecardView {
   universe_n?: number;
   per_timeframe?: Record<string, SubsignalTf>;
   note?: string;
+  // kh_signals — owner'ın susturduğu çiftler (TF → sinyal adları); oy almazlar.
+  muted?: Record<string, string[]>;
+  muted_approved_at?: string | null;
 }
 
 // Çıkış backtest — tek exit-config satırı (ızgara noktası).
@@ -329,15 +332,20 @@ export interface TfScoringRaceChecks {
 export interface TfScoringRaceView {
   status: string; // zarf: OK | NO_DATA
   enabled: boolean;
-  race_status?: string; // COLLECTING | V4_AHEAD | V4_BEHIND (geri-alma owner kararı)
+  race_status?: string; // COLLECTING | V4_AHEAD | V4_BEHIND | NO_DIFFERENCE (v4 − canlı, gün kümeli %95)
   generated_at?: string;
   engine?: string;
   ledger_rows?: number;
   resolved?: number;
-  designs?: Record<string, TfScoringRaceDesign>; // v4 | backup | baseline
+  designs?: Record<string, TfScoringRaceDesign>; // live | v4 | backup | baseline | always_down | placebo
   per_regime?: Record<string, Record<string, TfScoringRaceDesign>>;
   beats_backup?: boolean | null;
   beats_baseline?: boolean | null;
+  beats_live?: boolean | null;
+  market_hit_rate?: number;
+  beats_market?: Record<string, boolean | null>;
+  v4_minus_live_ci?: [number, number] | null;
+  same_rows?: Record<string, TfScoringRaceDesign>;
   checks?: TfScoringRaceChecks;
   config?: { min_resolved: number; neutral_band_pct: number };
   note?: string;

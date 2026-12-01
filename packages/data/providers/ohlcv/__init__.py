@@ -362,6 +362,10 @@ def get_bars(symbol: str, timeframe: str = "1d") -> list[OHLCVBar]:
     elif tf == "4h":
         base = get_bars(symbol, "1h")
         bars = resample.resample(base, "4h")[-_MAX_BARS["4h"]:]
+        # Kapanış ve yapısal stop, makullük referansı ve karşı-olgu defteri barları
+        # disk önbelleğinden okur; türetilen 4h de yazılır (kripto dışı 4h'de kapanış
+        # stopu 23 Kasım 2026'ya dek bulamayıp fitile düşüyordu). Yalnız kapanmış mumlar.
+        cache.save(symbol, "4h", bars)
 
     elif tf == "1w" and symbol in coingecko.SUPPORTED:
         base = get_bars(symbol, "1d")
@@ -369,7 +373,7 @@ def get_bars(symbol: str, timeframe: str = "1d") -> list[OHLCVBar]:
 
     else:
         bars = _native_bars(symbol, tf)
-    # Bar arşivi (BAR_HISTORY_ENABLED, default OFF → no-op): kapanmış barları
+    # Bar arşivi: kapanmış barları
     # kalıcı biriktirir ki karne pencereleri _MAX_BARS tavanını aşabilsin.
     # Asla raise etmez; fixture yolu yukarıda zaten ayrıldı (arşive giremez).
     history.append_new(symbol, tf, bars)

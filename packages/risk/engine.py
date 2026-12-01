@@ -14,6 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
+from packages.data.numeric import is_finite
 from packages.data.registry.loader import load_thresholds
 from packages.risk import halt as halt_store
 
@@ -92,8 +93,26 @@ def evaluate(
     girer ve max-priority seçilir; yani DQS KILL_SWITCH / halt her zaman event
     riskini ezer (bypass yok), event riski de hiçbir gate'i gevşetemez.
     """
-    th = load_thresholds()["risk_gates"]
+    from packages.risk import profile  # kullanıcı profili yalnız sıkılaştırır (st_profile)
+
+    th = profile.effective_limits(load_thresholds()["risk_gates"])
     candidates: list[tuple[RiskAction, str, list[str]]] = []
+
+    # 0) Girdi sayı değilse kapı kapanır. NaN ile her karşılaştırma yanlıştır:
+    #    aşağıdaki "DQS < 55", "zarar ≤ limit", "DD ≥ sınır" denetimlerinin hepsi
+    #    sessizce geçilirdi (bozuk veriyle kapı açık kalırdı).
+    broken = [
+        name for name, value in (
+            ("dqs_score", inp.dqs_score), ("equity_usd", inp.equity_usd),
+            ("peak_equity_usd", inp.peak_equity_usd), ("daily_pnl_usd", inp.daily_pnl_usd),
+        ) if not is_finite(value)
+    ] + (["mtm_equity_usd"] if inp.mtm_equity_usd is not None and not is_finite(inp.mtm_equity_usd) else [])
+    if broken:
+        return RiskDecision(
+            action="KILL_SWITCH",
+            reason="Risk girdisi sayı değil — karar yok",
+            evidence=[f"{name} sayı değil" for name in broken],
+        )
 
     # 1) DQS — düşükse karar yok
     if inp.dqs_score < 55:
@@ -115,26 +134,19 @@ def evaluate(
             )
         )
 
-    # 3) Max drawdown
-    # MTM ölçümü varsa efektif equity = min(realized, mtm):
-    # açık pozisyonlar toplamda eriyorsa fren realized kapanışı BEKLEMEZ.
-    # min() garantisi: MTM kârı gate'i asla gevşetemez (yalnız sıkılaştırır).
-    dd_equity = inp.equity_usd
-    dd_label = "DD"
-    if inp.mtm_equity_usd is not None and inp.mtm_equity_usd < dd_equity:
-        dd_equity = inp.mtm_equity_usd
-        dd_label = "DD(mtm)"
-    if inp.peak_equity_usd > 0:
-        dd = (inp.peak_equity_usd - dd_equity) / inp.peak_equity_usd
-        if dd >= th["max_drawdown_pct"]:
-            # H11 — max DD = KILL_SWITCH: pozisyonlar kapanır, owner reset'e kadar durur.
-            candidates.append(
-                (
-                    "KILL_SWITCH",
-                    "Maksimum drawdown sınırı aşıldı — owner reset gerekli",
-                    [f"{dd_label} {dd:.1%} ≥ {th['max_drawdown_pct']:.0%}"],
-                )
+    # 3) Max drawdown — fren deposuyla TEK ölçü (halt.drawdown): efektif equity =
+    # min(realized, mtm). Açık pozisyonlar eriyorsa fren realized kapanışı
+    # BEKLEMEZ; MTM kârı gate'i asla gevşetemez (yalnız sıkılaştırır).
+    dd, dd_label = halt_store.drawdown(inp)
+    if inp.peak_equity_usd > 0 and dd >= th["max_drawdown_pct"]:
+        # H11 — max DD = KILL_SWITCH: pozisyonlar kapanır, owner reset'e kadar durur.
+        candidates.append(
+            (
+                "KILL_SWITCH",
+                "Maksimum drawdown sınırı aşıldı — owner reset gerekli",
+                [f"{dd_label} {dd:.1%} ≥ {th['max_drawdown_pct']:.0%}"],
             )
+        )
 
     # 4) Çok fazla açık pozisyon — 2026-07-04: hardcoded 6 → owner-tunable
     #    (risk_gates.max_open_positions). Default aynı (6); davranış bayt-aynı.
@@ -174,3 +186,14 @@ def evaluate(
     # En yüksek öncelikli olanı seç
     best = max(candidates, key=lambda c: PRIORITY[c[0]])
     return RiskDecision(action=best[0], reason=best[1], evidence=best[2])
+
+
+def evaluate_for_open(inp: RiskInput, catalysts, *, now=None) -> RiskDecision:
+    """Pozisyon açan ya da büyüten HER yolun RiskGate'i: defter girdisi + olay riski.
+
+    Karar motoru, owner'ın elle emri, ekleme ve ters çevirme, onay kuyruğu aynı
+    fonksiyonu çağırır: yüksek etkili veri penceresi (ve açıklama sonrası soğuma)
+    hepsinde yeni pozisyonu durdurur (21 Kasım 2026, revizyon grubu 2 F4)."""
+    from packages.risk import event_risk  # event_risk → engine; döngüyü kırar
+
+    return evaluate(inp, event_candidates=event_risk.risk_candidates(list(catalysts or []), now=now))

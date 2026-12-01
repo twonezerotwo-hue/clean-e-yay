@@ -25,6 +25,11 @@ import type {
   MarketSessionsCurrentResponse,
   MistakesState,
   NotificationList,
+  CommandProposal,
+  MfaResult,
+  MfaStatus,
+  PushStatus,
+  PushSubscription,
   PaperTradingState,
   RebalanceProposalRecord,
   RebalanceState,
@@ -64,6 +69,8 @@ import type {
   AgentQuorumMatrixResponse,
   MarketSessionsTradeUniverseResponse,
   NewsWall,
+  ManualReadyQueue,
+  ManualReadyActionResult,
 } from "@/types/generated/api";
 // Sözleşmesiz (observe-only) öğrenme görünümleri — codegen'e girmedi (I serisi).
 import type {
@@ -79,6 +86,17 @@ import type {
   TfScoringRaceView,
   TfScoringShadowView,
 } from "@/types/uncontracted";
+import type {
+  AdminRegistryView,
+  AltDataView,
+  ChampionReplayView,
+  FundamentalsView,
+  ObservabilityView,
+  ReferenceDataView,
+  DecisionChainView,
+  RiskProfileUpdate,
+  RiskProfileView,
+} from "@/types/owner-views";
 
 // NEXT_PUBLIC_API_BASE_URL tercih edilen; NEXT_PUBLIC_API_BASE geriye dönük
 // uyumluluk için fallback olarak okunur. Boş bırakılırsa same-origin
@@ -566,11 +584,48 @@ export const api = {
     fetchJSON<TriggerAnalysis>(
       `/api/v1/technical/trigger/${encodeURIComponent(symbol)}?timeframe=${encodeURIComponent(timeframe)}`,
     ),
+  // Onay kuyruğu (owner kararı): sunucu yalnız eskimemiş adayları döndürür; onay/ret/geç
+  // sonucu HTTP 200 + status/reason (engel de alan sonucudur, hata değil).
+  manualReady: () => fetchJSON<ManualReadyQueue>("/api/v1/paper-trading/manual-ready"),
+  // note: owner'ın isteğe bağlı gerekçesi (ln_feedback) — karneye döner.
+  manualReadyAction: (manualId: string, action: "approve" | "reject" | "dismiss", note?: string) =>
+    fetchJSON<ManualReadyActionResult>(
+      `/api/v1/paper-trading/manual-ready/${encodeURIComponent(manualId)}/${action}`,
+      note?.trim()
+        ? { method: "POST", body: JSON.stringify({ note: note.trim() }) }
+        : { method: "POST" },
+    ),
+  // Karar zinciri (ui_cockpit + kh_explain): sinyal → gerekçe → risk → onay.
+  decisionChain: (symbol: string) =>
+    fetchJSON<DecisionChainView>(`/api/v1/decision/chain/${encodeURIComponent(symbol)}`),
+  // Kullanıcı risk tercihleri (ui_onboard): yalnız sıkılaştırır; gevşek değer 422 döner.
+  riskProfile: () => fetchJSON<RiskProfileView>("/api/v1/risk/profile"),
+  updateRiskProfile: (body: RiskProfileUpdate) =>
+    fetchJSON<RiskProfileView>("/api/v1/risk/profile", { method: "PUT", body: JSON.stringify(body) }),
+  // Yönetim (ui_admin): ayar ömürleri, veri lisansları, uyum, ajan değerlendirme.
+  adminRegistry: () => fetchJSON<AdminRegistryView>("/api/v1/system/registry"),
+  championReplay: () => fetchJSON<ChampionReplayView>("/api/v1/learning/champion-replay"),
+  // Yeni veri kaynakları (kanıt; karara girmez).
+  altData: () => fetchJSON<AltDataView>("/api/v1/data/alt"),
+  referenceData: () => fetchJSON<ReferenceDataView>("/api/v1/data/reference"),
+  fundamentals: () => fetchJSON<FundamentalsView>("/api/v1/data/fundamentals"),
+  observability: () => fetchJSON<ObservabilityView>("/api/v1/system/observability"),
   closePaperPosition: (positionId: string) =>
     fetchJSON<ClosePositionResult>(
       `/api/v1/paper-trading/positions/${positionId}/close`,
       { method: "POST" },
     ),
+  // Komut servisi (sv_command): önce öneri + kod, sonra kodla onay.
+  prepareClosePosition: (positionId: string) =>
+    fetchJSON<CommandProposal>("/api/v1/commands/prepare", {
+      method: "POST",
+      body: JSON.stringify({ kind: "close_position", position_id: positionId }),
+    }),
+  confirmCommand: (code: string) =>
+    fetchJSON<{ status: string; kind: string; result: ClosePositionResult }>("/api/v1/commands/confirm", {
+      method: "POST",
+      body: JSON.stringify({ code }),
+    }),
   updatePaperPositionRiskPlan: (
     positionId: string,
     body: UpdateRiskPlanRequest,
@@ -769,6 +824,25 @@ export const api = {
       "/api/v1/notifications/ack-all",
       { method: "POST" },
     ),
+  mfaStatus: () => fetchJSON<MfaStatus>("/api/v1/system/mfa"),
+  mfaEnroll: () =>
+    fetchJSON<{ secret: string; otpauth_uri: string }>("/api/v1/system/mfa/enroll", { method: "POST" }),
+  mfaConfirm: (code: string) =>
+    fetchJSON<MfaStatus>("/api/v1/system/mfa/confirm", { method: "POST", body: JSON.stringify({ code }) }),
+  mfaDisable: (code: string) =>
+    fetchJSON<MfaResult>("/api/v1/system/mfa/disable", { method: "POST", body: JSON.stringify({ code }) }),
+  pushKey: () =>
+    fetchJSON<{ public_key: string; subscriptions: number }>("/api/v1/notifications/push/key"),
+  pushSubscribe: (body: PushSubscription) =>
+    fetchJSON<PushStatus>("/api/v1/notifications/push/subscribe", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  pushUnsubscribe: (endpoint: string) =>
+    fetchJSON<PushStatus>("/api/v1/notifications/push/unsubscribe", {
+      method: "POST",
+      body: JSON.stringify({ endpoint }),
+    }),
   decisionMatrix: () =>
     fetchJSON<DecisionMatrix>("/api/v1/decision/matrix"),
   agentMatrix: () =>

@@ -37,36 +37,22 @@ FROZEN_NOW = datetime(2026, 9, 15, 13, 7, 0, tzinfo=UTC)  # Salı, ABD seansı a
 # Runtime yolu taşıyan env'ler + davranışı makineye göre değiştiren flag'ler.
 _PATH_SUFFIXES = ("_PATH", "_DIR")
 _FLAG_ENVS_TO_CLEAR = (
-    "THRESHOLD_AUTOTUNE",
-    "REBALANCE_AUTO_APPLY",
-    "TF_CALIBRATION_AUTO_ONLY",
-    "TF_TARGET_AUTO_ONLY",
-    "TF_TARGET_TRAIL_AUTOTUNE",
-    "TF_TARGET_EDGE_GATE",
-    "TF_TRUST_PER_BUCKET",
-    "WEIGHT_LOSS_AWARE",
-    "LEARNING_ADVISOR_APPLY",
-    "MISTAKE_MEMORY_V2",
-    "EXIT_FORENSICS_NUDGE",
     "DISCOVERY_SCAN_ENABLED",
     "PRICE_USE_MOCK",
 )
 
-# (ad, RiskInput alanları, açık pozisyon var mı, paper_exploration)
-SCENARIOS: list[tuple[str, dict, bool]] = [
+# (ad, RiskInput alanları)
+SCENARIOS: list[tuple[str, dict]] = [
     ("normal", {"dqs_score": 90.0, "equity_usd": 100_000.0, "peak_equity_usd": 100_000.0,
-                "daily_pnl_usd": 0.0, "open_position_count": 0}, False),
-    ("normal_exploration", {"dqs_score": 90.0, "equity_usd": 100_000.0,
-                            "peak_equity_usd": 100_000.0, "daily_pnl_usd": 0.0,
-                            "open_position_count": 0}, True),
+                "daily_pnl_usd": 0.0, "open_position_count": 0}),
     ("daily_loss_breach", {"dqs_score": 90.0, "equity_usd": 97_500.0,
                            "peak_equity_usd": 100_000.0, "daily_pnl_usd": -2_500.0,
-                           "open_position_count": 0}, False),
+                           "open_position_count": 0}),
     ("max_dd_breach", {"dqs_score": 90.0, "equity_usd": 91_000.0,
                        "peak_equity_usd": 100_000.0, "daily_pnl_usd": 0.0,
-                       "open_position_count": 0}, False),
+                       "open_position_count": 0}),
     ("dqs_low", {"dqs_score": 40.0, "equity_usd": 100_000.0, "peak_equity_usd": 100_000.0,
-                 "daily_pnl_usd": 0.0, "open_position_count": 0}, False),
+                 "daily_pnl_usd": 0.0, "open_position_count": 0}),
 ]
 
 
@@ -116,16 +102,19 @@ def isolated_runtime() -> Iterator[Path]:
             "RISK_HALT_PATH WORKER_HEARTBEAT_PATH LEARNING_RUN_PATH LEARNING_OUT_PATH "
             "CALIBRATION_STORE_PATH REBALANCE_STORE_PATH LLM_BUDGET_PATH LLM_CACHE_PATH "
             "EMPIRICAL_PWIN_PATH META_GATE_PATH META_GATE_SHADOW_PATH MISSED_OPP_LOG_PATH "
-            "NOTIFICATIONS_PATH REGIME_RISK_BRAKE_PATH REGIME_STATE_PATH SHADOW_LOG_PATH "
+            "NOTIFICATIONS_PATH NOTIFICATIONS_HELD_PATH USER_PROFILE_PATH CHAMPION_REPLAY_PATH REGIME_RISK_BRAKE_PATH REGIME_STATE_PATH SHADOW_LOG_PATH "
             "TF_CALIBRATION_OUT_PATH TF_SCORING_V2_SHADOW_PATH TF_TARGET_STORE_PATH "
-            "TF_TARGET_AUTOAPPLY_PATH THRESHOLD_OVERRIDES_PATH THRESHOLD_AUTOAPPLY_PATH "
-            "GUARD_OVERRIDES_PATH GUARD_MONITOR_STORE_PATH WEIGHT_AUTOAPPLY_PATH "
-            "CUSTOM_ASSETS_PATH AGENT_MODE_STORE_PATH CALIBRATION_AUDIT_PATH "
+            "THRESHOLD_OVERRIDES_PATH THRESHOLD_AUTOAPPLY_PATH "
+            "GUARD_OVERRIDES_PATH GUARD_MONITOR_STORE_PATH "
+            "CUSTOM_ASSETS_PATH AGENT_MODE_STORE_PATH CALIBRATION_AUDIT_PATH FUNDAMENTALS_PATH "
+            "MACRO_SURPRISE_HISTORY_PATH "
             "ZONE_VERDICTS_PATH TICKETS_PATH"
         ).split()
         for n in names:
             os.environ[n] = str(rt / f"{n.lower()}.json")
         os.environ["OHLCV_CACHE_DIR"] = str(rt / "ohlcv")
+        # Bar arşivi her zaman açık (23 Kasım 2026): makinedeki arşiv golden'a girmesin.
+        os.environ["BAR_HISTORY_DIR"] = str(rt / "bar_history")
         os.environ["WEIGHTS_OUTPUT_DIR"] = str(rt / "weights")
         # K5: ağırlıkların tek kaynağı git (config/weights_active.json) — golden
         # canlı ağırlıkla koşar; WEIGHTS_MANIFEST_PATH bilerek SET EDİLMEZ.
@@ -194,19 +183,22 @@ def run() -> dict:
         try:
             symbols = asset_registry.trade_symbols()
             snap = build_snapshot()
+            # dp_features (1 Aralık 2026): tick gibi, karar özellikleri depodan geri
+            # okunmuş görüntüyle verilir (geçici depoda; fikstür canlı depoya girmez).
+            from packages.data import features as feature_store
+
+            snap, fstat = feature_store.decision_snapshot(snap, allow_fixture=True)
+            if not fstat.get("cells") or fstat.get("read") != fstat.get("cells") or fstat.get("changed"):
+                raise RuntimeError(f"özellik deposu yolu koşmadı: {fstat}")
             out: dict = {
                 "frozen_now": FROZEN_NOW.isoformat(),
                 "symbols": symbols,
                 "dqs": _r(snap.quality.score),
                 "scenarios": {},
             }
-            for name, risk_kwargs, exploration in SCENARIOS:
+            for name, risk_kwargs in SCENARIOS:
                 regime, risk, decisions = decide_matrix(
-                    symbols,
-                    snap,
-                    RiskInput(**risk_kwargs),
-                    open_positions=[],
-                    paper_exploration=exploration,
+                    symbols, snap, RiskInput(**risk_kwargs), open_positions=[],
                 )
                 out["scenarios"][name] = {
                     "regime": regime.label,

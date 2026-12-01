@@ -36,13 +36,13 @@ from packages.agent.brief_id import build_brief_id
 from packages.causal.engine import build_shadow
 from packages.data import snapshot_store
 from packages.data.ingestion.pipeline import build_snapshot, publish_tick_snapshot
+from packages.data.ingestion.pipeline import last_snapshot_parts as pipeline_parts
 from packages.data.provenance import data_provenance
 from packages.data.registry import assets as asset_registry
 from packages.decision import (
     agent_pipeline,
     conflict_gate,
     final_gate,
-    paper_policy,
     shadow,
     shadow_activation,
     tick_artifact,
@@ -65,6 +65,7 @@ from packages.paper import manual_queue, news_setup, ticket
 from packages.paper import state as paper_state
 from packages.paper.lifecycle import _ensure_daily_anchor, attempt_open, flatten_all
 from packages.paper.lifecycle import tick as price_tick
+from packages.paper.manual_order import risk_block as manual_risk_block
 from packages.paper.recheck import compute_rechecks
 from packages.paper.signal_identity import build_signal_id
 from packages.risk import halt as halt_store
@@ -146,6 +147,7 @@ OPTIONAL_PROVIDERS = frozenset({
     "options_deribit",
     "macro_bls",
     "ohlcv_coingecko",
+    "calendar_web",  # herkese açık beklenti takvimi: doğrulanmamış gözlem kaynağı
 })
 
 
@@ -332,6 +334,28 @@ def _install_signals() -> None:
             pass
 
 
+def _closed_event(cls) -> tuple[str, dict]:
+    """sv_stream: kapanan işlem için SSE olayı (UI ve sesli uyarı dinleyebilir)."""
+    return ("position.closed", {
+        "id": cls.id, "symbol": cls.symbol, "side": cls.side, "timeframe": cls.timeframe,
+        "pnl_usd": round(float(cls.pnl_usd), 2), "reason": cls.close_reason})
+
+
+def _features_from_store(snap):
+    """dp_features: özellikleri depoya yaz ve kararın görüntüsünü depodan kur.
+    Hata → görüntü aynen (karar durmaz), durum ``fallback``."""
+    try:
+        from packages.data import features as feature_store
+
+        out, status = feature_store.decision_snapshot(snap)
+        if status.get("changed"):
+            log.warning("feature store: %s cell(s) differ from snapshot", status["changed"])
+        return out, status
+    except Exception as exc:
+        log.warning("feature store read failed, deciding on snapshot: %s", exc)
+        return snap, {"mode": "fallback", "error": type(exc).__name__}
+
+
 async def run_once() -> None:
     # O1 — her cycle heartbeat: başta RUNNING, sonda OK/DEGRADED; istisnada FAILED.
     # Worker ASLA gerçek emir üretmez; heartbeat yalnızca gözlemler.
@@ -341,6 +365,7 @@ async def run_once() -> None:
     heartbeat.record(WORKER_NAME, status="RUNNING", run_id=run_id, started_at=started_at)
     decisions_generated = 0
     paper_actions = 0
+    stream_events: list[tuple[str, dict]] = []   # sv_stream: pozisyon açılış/kapanış olayları
     snapshots_written = 0
     # Her tick'te taze okunur — kullanıcı runtime'da custom trade asset
     # eklerse bir sonraki cycle'da otomatik dahil olur (process restart gerekmez).
@@ -348,6 +373,9 @@ async def run_once() -> None:
     txn = None  # T3 — istisna yolunda abort için görünür olmalı
     try:
         snap = build_snapshot()
+        # dp_features: kararın özellikleri depodan — önce yazılır, sonra geri okunur
+        # (revizyonlu; owner şartı karar bayt-aynı). Depo düşerse görüntü aynen sürer.
+        snap, feature_status = _features_from_store(snap)
         publish_tick_snapshot(snap)  # ekran/YZ aynı anı okur (aynı süreç)
         t_snap = time.monotonic()  # B5 — aşama süresi görünürlüğü
         # Canonical pre-decision world context.  World/news evidence is built
@@ -369,9 +397,11 @@ async def run_once() -> None:
         _ensure_daily_anchor(ps)
         prices = {q.symbol: q.price for q in snap.prices if q.price is not None}
         verified_flags = {q.symbol: q.verified for q in snap.prices}
-        closed = price_tick(ps, prices)
+        # D3 — bekleyen emir dolumu da açılış kapısından geçer (owner emri gibi).
+        closed = price_tick(ps, prices, open_gate=lambda st: manual_risk_block(st, snap))
         for cls in closed:
             log.info("close: %s %s pnl=%.2f reason=%s", cls.symbol, cls.side, cls.pnl_usd, cls.close_reason)
+            stream_events.append(_closed_event(cls))
 
         risk_in = risk_input_from_state(ps, snap.quality.score)
 
@@ -384,6 +414,7 @@ async def run_once() -> None:
                     "halt flatten: %s %s pnl=%.2f reason=%s",
                     cls.symbol, cls.side, cls.pnl_usd, cls.close_reason,
                 )
+                stream_events.append(_closed_event(cls))
             risk_in = risk_input_from_state(ps, snap.quality.score)
         if halts:
             log.warning("active halts: %s", [h.type for h in halts])
@@ -395,19 +426,11 @@ async def run_once() -> None:
             snap,
             risk_in,
             open_positions=ps.open_positions,
-            paper_exploration=paper_policy.enabled(),
             persist_regime=True,  # H10 — rejim hafızasının tek yazarı tick
         )
         # Okuma yüzeyleri (cockpit, matris, brifing, YZ) aynı snapshot için bu
         # kararı kullanır; kararı yeniden hesaplamazlar.
-        tick_artifact.publish(
-            snap,
-            MATRIX_SYMBOLS,
-            paper_exploration=paper_policy.enabled(),
-            regime=_regime,
-            risk=_risk,
-            decisions=decisions,
-        )
+        tick_artifact.publish(snap, MATRIX_SYMBOLS, regime=_regime, risk=_risk, decisions=decisions)
         decisions_generated = len(decisions)
         t_decide = time.monotonic()  # B5 — aşama süresi görünürlüğü
         now = datetime.now(UTC)
@@ -478,6 +501,7 @@ async def run_once() -> None:
         # (varsayılan) ise hiçbir şey hesaplanmaz, davranış değişmez (fail-open).
         gate_cfg = conflict_gate.load_config()
         conflict_by_symbol: dict[str, dict] = {}
+        conflict_precompute_failed = False
         if gate_cfg.enabled:
             try:
                 gate_views = agent_pipeline.build_agent_matrix(MATRIX_SYMBOLS, risk_action=_risk.action)
@@ -488,8 +512,11 @@ async def run_once() -> None:
                             gv, fingerprint=None, risk_action=_risk.action, dqs_status=snap.quality.status
                         )
             except Exception:
-                log.exception("conflict gate precompute failed (tick devam ediyor, fail-open)")
-                conflict_by_symbol = {}
+                # K3 (29 Kasım 2026): hata turunda kapı kapalı geçer — sert kapılı
+                # profillerde yeni açılış yok; sebep heartbeat'te (DEGRADED).
+                log.exception("conflict gate precompute failed — bu tur sert kapılı profillerde açılış yok")
+                conflict_by_symbol = conflict_gate.fail_closed_verdicts(MATRIX_SYMBOLS)
+                conflict_precompute_failed = True
 
         # Keep the ticket linked while the same signal is already open; a
         # duplicate-open rejection must not make the position's ticket vanish.
@@ -499,11 +526,17 @@ async def run_once() -> None:
             if getattr(pos, "signal_id", None)
         }
         opened_cells: set[tuple[str, str]] = set()  # bu turda pozisyon açılan hücreler
+        # Bu turda açılışı tetikleyen haber eşleşmeleri (sembol, TF, yön) → kart aynı teyitle kurulur.
+        activated_news: dict[tuple[str, str, str], dict] = {}
         # Son kapı tek yerde (packages.decision.final_gate): yürütmeye hazır →
         # teknik veri → teknik teyit → haber etkisi → seans/conflict gate rotası.
         # Sonuçlar yayınlanır; ekran aynı kapı sonucunu gösterir.
         final_results: dict[tuple[str, str], final_gate.FinalGate] = {}
-        for d in decisions:
+        # kh_portfolio: aynı turdaki adaylar risk başına EV'ye göre denenir (kapasite
+        # dolarken en iyi aday önce); karar ve kapılar aynı, yalnız deneme sırası.
+        from packages.decision import portfolio as _portfolio
+
+        for d in _portfolio.open_order(decisions):
             fg = final_gate.evaluate(
                 d,
                 snap=snap,
@@ -534,6 +567,12 @@ async def run_once() -> None:
             if fg.blocker == "technical_confirmation":
                 log.info(
                     "technical confirmation hold: %s %s %s — %s",
+                    d.symbol, d.timeframe, d.action, fg.reason,
+                )
+                continue
+            if fg.blocker == "macro_confluence":
+                log.info(
+                    "macro confluence hold: %s %s %s — %s",
                     d.symbol, d.timeframe, d.action, fg.reason,
                 )
                 continue
@@ -586,6 +625,13 @@ async def run_once() -> None:
             # fiyat denetimi + audit ortak. Seans çarpanı kısıtlayıcı + attribution.
             # ATR'yi per-TF teknik snapshot'tan çek; lifecycle TF-targets enabled
             # iken bunu compute_tf_targets'a aktarır, değilse görmezden gelir.
+            # Tema bütçesi aynı turda açılanları da sayar (karar anında görülmeyen kardeşler).
+            theme_full, theme_n, theme_cap = _portfolio.theme_full(d.symbol, side, ps.open_positions)
+            if theme_full:
+                d.blocked_by.append("theme_budget")
+                log.info("theme budget hold: %s %s %s — %s temasında %s/%s", d.symbol, d.timeframe, side,
+                         _portfolio.theme_of(d.symbol), theme_n, theme_cap)
+                continue
             tf_atr: float | None = None
             tech_by_tf = (snap.technicals_by_tf or {}).get(d.symbol) or {}
             tech = tech_by_tf.get(d.timeframe)
@@ -621,7 +667,7 @@ async def run_once() -> None:
                 # geçirilmiyordu: decision_log'da 247/247 risk_action_missing.
                 open_dqs=snap.quality.score,
                 open_risk_action=_risk.action,
-                # H6 — kapı atfı + keşif damgası (paper_exploration:*).
+                # H6 — kapı atfı.
                 open_blocked_by=list(d.blocked_by),
                 atr=tf_atr,
                 # F1-3 — modül katkı vektörü (score×weight): dominant_module tek-modül
@@ -638,8 +684,12 @@ async def run_once() -> None:
                 opened_by_signal[signal_id] = pos.id
                 opened_cells.add((d.symbol, d.timeframe))
                 paper_actions += 1
+                stream_events.append(("position.opened", {
+                    "id": pos.id, "symbol": pos.symbol, "side": pos.side, "timeframe": pos.timeframe,
+                    "size_usd": round(float(pos.size_usd), 2), "decision_id": pos.decision_id}))
                 if news_match:
                     news_setup.mark_activated(ps, news_setup_id, now=now)
+                    activated_news[(pos.symbol, pos.timeframe, pos.side)] = dict(news_match)
                 log.info(
                     "open: %s %s %s @ %.4f size=%.0f valid_until=%s",
                     pos.symbol, pos.timeframe, pos.side, pos.entry_price, pos.size_usd,
@@ -690,6 +740,7 @@ async def run_once() -> None:
                 ps,
                 only_signal_ids=set(opened_by_signal),
                 position_ids_by_signal=opened_by_signal,
+                activated_confluence=activated_news,
                 brief_id=build_brief_id(
                     getattr(snap, "snapshot_id", None),
                     getattr(ps, "revision", None),
@@ -818,11 +869,16 @@ async def run_once() -> None:
         reasons.extend(f"provider_optional:{n}" for n in opt_providers)
         if observer_failed:
             reasons.append("observer:ticket_notification")
+        if conflict_precompute_failed:
+            reasons.append("conflict_gate:precompute_failed")
+        if feature_status.get("mode") == "fallback":
+            reasons.append("feature_store:fallback")  # bilgi: karar anlık görüntüyle sürdü
         degraded = (
             str(snap.quality.status) in {"BLOCKED", "DEGRADED"}
             or bool(halts)
             or bool(crit_providers)
             or observer_failed
+            or conflict_precompute_failed
         )
         t_end = time.monotonic()
         _log_stage_timings(t0, t_snap, t_decide, t_commit, t_end)
@@ -841,7 +897,9 @@ async def run_once() -> None:
             mtm_equity_usd=round(ps.mtm_equity_usd, 2),
             degraded_reasons=reasons,
             stages={"snapshot": t_snap - t0, "decide": t_decide - t_snap,
-                    "paper": t_commit - t_decide, "observe": t_end - t_commit, "total": t_end - t0},
+                    "paper": t_commit - t_decide, "observe": t_end - t_commit, "total": t_end - t0,
+                    # Snapshot parçaları (25 Kasım 2026): süre dalgalanmasının kaynağı görünsün.
+                    **{f"snapshot.{k}": v for k, v in pipeline_parts().items()}},
         )
         # SSE: cockpit'in canlı nabzı — UI bu event'i alınca brief/decision/
         # paper cache'lerini invalidate eder.
@@ -857,6 +915,8 @@ async def run_once() -> None:
                     "duration_ms": int((time.monotonic() - t0) * 1000),
                 },
             )
+            for kind, payload in stream_events:
+                _bus.publish(kind, payload, key=f"{kind}:{payload.get('id')}")
         except Exception:
             log.debug("event bus publish failed", exc_info=True)
     except Exception as exc:  # tick loop'u öldürmez — FAILED heartbeat yaz, devam et
@@ -882,15 +942,19 @@ async def run_once() -> None:
 async def run() -> None:
     _install_signals()
     log.info("tick_worker started, interval=%ds", INTERVAL)
+    # kh_trigger + dp_snapshot: tur bar kapanışında, makro açıklamada ya da olay günlüğündeki
+    # güçlü haber etiketinde erken koşar; INTERVAL toplu tarama (güvenlik ağı) olarak kalır.
+    from packages.ops import tick_trigger
+
+    watch = tick_trigger.EventWatch()
+    reason = "start"
     while not _STOP.is_set():
+        tick_trigger.record(reason)
         try:
             await run_once()
         except Exception as exc:
             log.exception("tick failed: %s", exc)
-        try:
-            await asyncio.wait_for(_STOP.wait(), timeout=INTERVAL)
-        except TimeoutError:
-            pass
+        reason = await tick_trigger.wait_next(_STOP, watch, last_end=datetime.now(UTC), interval_sec=INTERVAL)
     log.info("tick_worker stopped")
 
 
