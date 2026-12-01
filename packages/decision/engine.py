@@ -38,6 +38,7 @@ from packages.data.types import TIMEFRAMES
 from packages.decision import (
     correlation_veto,
     entry_engine,
+    portfolio,
     sizing_layers,
 )
 from packages.decision.trace import stable_decision_id
@@ -248,9 +249,10 @@ def _cost_pct(symbol: str, ev_cfg: dict) -> float | None:
 
 
 def _cost_r(symbol: str, side: str, snap: MarketSnapshot, timeframe: str, ev_cfg: dict) -> float:
-    """İşlem başı maliyet (R) = varlığın gidiş-dönüş maliyeti / açılışta kullanılacak
-    stop mesafesi (bilet ve paper açılışla aynı canonical_targets). Fiyat, maliyet
-    tablosu ya da stop bilinemezse config `cost_r`."""
+    """İşlem başı maliyet (R) = (gidiş-dönüş maliyeti + funding + piyasa etkisi) / açılışta
+    kullanılacak stop mesafesi (bilet ve paper açılışla aynı canonical_targets). Funding ve
+    etki kh_ev (1 Aralık 2026): yalnız maliyeti artırır (packages/decision/portfolio.py).
+    Fiyat, maliyet tablosu ya da stop bilinemezse config `cost_r`."""
     fallback = float(ev_cfg.get("cost_r", 0.1))
     pct = _cost_pct(symbol, ev_cfg)
     price = next((q.price for q in snap.prices if q.symbol == symbol and q.price), None)
@@ -264,6 +266,13 @@ def _cost_r(symbol: str, side: str, snap: MarketSnapshot, timeframe: str, ev_cfg
         risk = abs(float(price) - float(targets.sl)) / float(price)
     except Exception:
         return fallback
+    try:
+        max_pos = float((load_thresholds().get("paper_trading") or {}).get("max_position_usd", 0.0))
+        size_cap = max_pos * float(_timeframe_policy(timeframe).get("risk_multiplier", 1.0))
+        extra = portfolio.extra_cost_pct(symbol, side, timeframe, snap, size_cap)
+        pct += sum(v for v in extra.values() if v > 0)
+    except Exception:  # ek maliyet bilinemezse taban maliyet (asla düşürmez)
+        pass
     return round(pct / risk, 4) if risk > 0 else fallback
 
 
@@ -934,6 +943,25 @@ def _decide_core(
             catalyst_report=catalyst_dict,
             options_report=options_dict,
             blocked_by=[*blocked_by, "correlation_veto"],
+            correlation_veto_report=correlation_veto_report,
+        )
+
+    # ----- Tema bütçesi (kh_portfolio, YALNIZ ENGELLER) — aynı temada aynı yönde açık
+    # pozisyon tavanı. BTC, ETH ve DODO üç fırsat değil tek tema. -----
+    theme_full, theme_n, theme_cap = portfolio.theme_full(symbol, cand_side, open_positions or [])
+    if theme_full:
+        return _hold(
+            reason=(f"theme_budget: {portfolio.theme_of(symbol)} temasında {cand_side} yönde "
+                    f"{theme_n} açık pozisyon (tavan {theme_cap})"),
+            mistake_verdict=_verdict_to_dict(verdict),
+            cluster_report=cluster_dict,
+            self_conflict_report=self_conflict_report,
+            concentration_report=concentration_report,
+            derivatives_report=derivatives_dict,
+            volatility_report=volatility_dict,
+            catalyst_report=catalyst_dict,
+            options_report=options_dict,
+            blocked_by=[*blocked_by, "theme_budget"],
             correlation_veto_report=correlation_veto_report,
         )
 

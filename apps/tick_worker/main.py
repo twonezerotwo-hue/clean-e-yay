@@ -526,7 +526,11 @@ async def run_once() -> None:
         # teknik veri → teknik teyit → haber etkisi → seans/conflict gate rotası.
         # Sonuçlar yayınlanır; ekran aynı kapı sonucunu gösterir.
         final_results: dict[tuple[str, str], final_gate.FinalGate] = {}
-        for d in decisions:
+        # kh_portfolio: aynı turdaki adaylar risk başına EV'ye göre denenir (kapasite
+        # dolarken en iyi aday önce); karar ve kapılar aynı, yalnız deneme sırası.
+        from packages.decision import portfolio as _portfolio
+
+        for d in _portfolio.open_order(decisions):
             fg = final_gate.evaluate(
                 d,
                 snap=snap,
@@ -615,6 +619,13 @@ async def run_once() -> None:
             # fiyat denetimi + audit ortak. Seans çarpanı kısıtlayıcı + attribution.
             # ATR'yi per-TF teknik snapshot'tan çek; lifecycle TF-targets enabled
             # iken bunu compute_tf_targets'a aktarır, değilse görmezden gelir.
+            # Tema bütçesi aynı turda açılanları da sayar (karar anında görülmeyen kardeşler).
+            theme_full, theme_n, theme_cap = _portfolio.theme_full(d.symbol, side, ps.open_positions)
+            if theme_full:
+                d.blocked_by.append("theme_budget")
+                log.info("theme budget hold: %s %s %s — %s temasında %s/%s", d.symbol, d.timeframe, side,
+                         _portfolio.theme_of(d.symbol), theme_n, theme_cap)
+                continue
             tf_atr: float | None = None
             tech_by_tf = (snap.technicals_by_tf or {}).get(d.symbol) or {}
             tech = tech_by_tf.get(d.timeframe)
@@ -858,15 +869,36 @@ async def run_once() -> None:
 async def run() -> None:
     _install_signals()
     log.info("tick_worker started, interval=%ds", INTERVAL)
+    # kh_trigger + dp_snapshot: tur bar kapanışında, makro açıklamada ya da olay günlüğündeki
+    # güçlü haber etiketinde erken koşar; INTERVAL toplu tarama (güvenlik ağı) olarak kalır.
+    from packages.ops import tick_trigger
+
+    watch = tick_trigger.EventWatch()
+    reason = "start"
     while not _STOP.is_set():
+        tick_trigger.record(reason)
         try:
             await run_once()
         except Exception as exc:
             log.exception("tick failed: %s", exc)
-        try:
-            await asyncio.wait_for(_STOP.wait(), timeout=INTERVAL)
-        except TimeoutError:
-            pass
+        last_end = datetime.now(UTC)
+        wake_at, reason = tick_trigger.plan(last_end, INTERVAL)
+        pending: str | None = None
+        while not _STOP.is_set():
+            events = watch.poll()
+            if events:
+                pending = f"event:{events[-1].get('type')}"
+            now = datetime.now(UTC)
+            if pending and (now - last_end).total_seconds() >= tick_trigger.MIN_GAP_SEC:
+                reason = pending
+                break
+            if now >= wake_at:
+                break
+            wait = min(tick_trigger.POLL_SEC, max(0.05, (wake_at - now).total_seconds()))
+            try:
+                await asyncio.wait_for(_STOP.wait(), timeout=wait)
+            except TimeoutError:
+                pass
     log.info("tick_worker stopped")
 
 

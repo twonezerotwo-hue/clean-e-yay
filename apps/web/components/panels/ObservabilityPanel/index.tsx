@@ -82,6 +82,12 @@ export function ObservabilityPanel() {
         <Box title="Tick">
           <Row label="Son / p50 / p95" value={`${sec(total.last)} · ${sec(total.p50)} · ${sec(total.p95)}`} />
           <Row label="Örnek" value={String(data.tick?.samples ?? 0)} />
+          {data.tick?.trigger?.counts ? (
+            <Row label="Tur nedeni (bugün)"
+                 value={Object.entries(data.tick.trigger.counts)
+                   .map(([k, v]) => `${({ bar_close: "bar", sweep: "tarama", event: "olay", release: "açıklama", start: "başlangıç" } as Record<string, string>)[k] ?? k} ${v}`)
+                   .join(" · ")} />
+          ) : null}
         </Box>
         <Box title="Öğrenme turu">
           <Row label="Durum" value={data.learning?.status ?? "—"} />

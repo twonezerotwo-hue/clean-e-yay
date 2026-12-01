@@ -145,7 +145,8 @@ def report(now: datetime | None = None) -> dict[str, Any]:
     return {
         "generated_at": now.isoformat(),
         "tick": {"status": tick.get("status"), "samples": tick.get("samples"),
-                 "total_sec": (tick.get("stages_sec") or {}).get("total")},
+                 "total_sec": (tick.get("stages_sec") or {}).get("total"),
+                 "trigger": _trigger()},
         "providers": providers(),
         "quota": quota.usage(),
         "connectors": {k: v for k, v in connector.status().items() if k != "quota"},
@@ -157,6 +158,16 @@ def report(now: datetime | None = None) -> dict[str, Any]:
         "releases": release_capture(now),
         "agents": _agents(),
     }
+
+
+def _trigger() -> dict[str, Any]:
+    """Olay tetikleyici (kh_trigger): bugün turları ne başlattı."""
+    try:
+        from packages.ops import tick_trigger
+
+        return tick_trigger.status()
+    except Exception:
+        return {}
 
 
 def _agents() -> dict[str, Any]:
