@@ -5,8 +5,8 @@ parmak izi (SHA-256'nın ilk 8 hanesi) ve parmak izi değiştikçe tutulan dönd
 Değerin kendisi hiçbir yere yazılmaz, döndürülmez, loglanmaz. Kayıt
 ``SECRET_ROTATIONS_PATH`` (varsayılan data/runtime/secret_rotations.json).
 
-Kalan (kutu "yapılıyor"): şifreli kasa ve süreç başına kapsam — bugün API, tick ve
-öğrenme tek süreçte çalıştığı için hepsi aynı ortamı görür.
+Şifreli kasa: bu bilgisayarda anahtarlar Windows DPAPI kasasında (packages/ops/vault.py).
+Süreç başına kapsam yok: API, tick ve öğrenme tek süreç ağacında aynı ortamı görür.
 """
 from __future__ import annotations
 

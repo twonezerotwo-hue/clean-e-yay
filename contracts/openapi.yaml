@@ -33,6 +33,92 @@ paths:
               schema:
                 $ref: "#/components/schemas/SystemHealth"
 
+  /api/v1/system/mfa:
+    get:
+      operationId: getMfaStatus
+      summary: İki adımlı giriş (op_access) durumu
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MfaStatus"
+
+  /api/v1/system/mfa/enroll:
+    post:
+      operationId: enrollMfa
+      summary: Yeni doğrulayıcı anahtarı (kurulu MFA varken 409)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [secret, otpauth_uri]
+                properties:
+                  secret: { type: string }
+                  otpauth_uri: { type: string }
+        "409":
+          description: Zaten kurulu
+
+  /api/v1/system/mfa/confirm:
+    post:
+      operationId: confirmMfa
+      summary: İlk kodla kurulumu tamamla
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MfaCode"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MfaStatus"
+        "400":
+          description: Kod yanlış
+
+  /api/v1/system/mfa/verify:
+    post:
+      operationId: verifyMfa
+      summary: Uzaktan giriş kodunu doğrula (ok, wrong, locked, not_enrolled)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MfaCode"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MfaResult"
+
+  /api/v1/system/mfa/disable:
+    post:
+      operationId: disableMfa
+      summary: Geçerli kodla iki adımlı girişi kapat
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MfaCode"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MfaResult"
+
   /api/v1/system/metrics:
     get:
       operationId: getSystemMetrics
@@ -282,6 +368,62 @@ paths:
         "409":
           description: Fiyat yok / price-insane — kapatma yapılmadı (DATA_POLICY)
 
+  /api/v1/commands/prepare:
+    post:
+      operationId: prepareCommand
+      summary: Komut servisi (sv_command) — ekrandan komut önerisi; özet + tek kullanımlık kod (2 dk)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, position_id]
+              properties:
+                kind: { type: string, enum: [close_position] }
+                position_id: { type: string, maxLength: 100 }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommandProposal"
+        "404":
+          description: position_not_found
+
+  /api/v1/commands/confirm:
+    post:
+      operationId: confirmCommand
+      summary: Komut servisi — kodla onayla ve yürüt (kod tek kullanımlık, yalnız ekrandan)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string, pattern: "^\\d{4}$" }
+      responses:
+        "200":
+          description: Yürütüldü
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, kind, result]
+                properties:
+                  status: { type: string }
+                  kind: { type: string }
+                  result: { type: object, additionalProperties: true }
+        "404":
+          description: position_not_found
+        "409":
+          description: Fiyat yok / price-insane — kapatma yapılmadı
+        "410":
+          description: Kod geçersiz ya da süresi dolmuş
+
   /api/v1/paper-trading/tickets:
     get:
       operationId: getTradeTickets
@@ -351,6 +493,81 @@ paths:
                 properties:
                   status: { type: string }
                   marked: { type: integer }
+
+  /api/v1/notifications/push/key:
+    get:
+      operationId: getPushKey
+      summary: Web Push (ui_voice) — uygulama sunucusu anahtarı ve kayıtlı cihaz sayısı
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [public_key, subscriptions]
+                properties:
+                  public_key: { type: string }
+                  subscriptions: { type: integer }
+
+  /api/v1/notifications/push/subscribe:
+    post:
+      operationId: subscribePush
+      summary: Bu cihazı Web Push için kaydet (yalnız bilinen push servisleri)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PushSubscription"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PushStatus"
+        "422":
+          description: Geçersiz abonelik ya da bilinmeyen push servisi
+
+  /api/v1/notifications/push/unsubscribe:
+    post:
+      operationId: unsubscribePush
+      summary: Bu cihazın Web Push kaydını sil
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [endpoint]
+              properties:
+                endpoint: { type: string, maxLength: 1000 }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PushStatus"
+
+  /api/v1/notifications/push/test:
+    post:
+      operationId: testPush
+      summary: Kayıtlı cihazlara deneme bildirimi
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, sent, removed, subscriptions]
+                properties:
+                  status: { type: string }
+                  sent: { type: integer }
+                  removed: { type: integer }
+                  subscriptions: { type: integer }
 
   /api/v1/paper-trading/manual-ready:
     get:
@@ -2529,6 +2746,54 @@ components:
         repeats:
           type: integer
           description: Son 60 dakikada birleştirilen aynı bildirim sayısı (0 = tekrar yok).
+
+    CommandProposal:
+      type: object
+      required: [code, summary, expires_in_sec]
+      properties:
+        code: { type: string }
+        summary: { type: string }
+        expires_in_sec: { type: integer }
+
+    MfaCode:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string, maxLength: 12 }
+
+    MfaStatus:
+      type: object
+      required: [enrolled, pending]
+      properties:
+        enrolled: { type: boolean }
+        pending: { type: boolean }
+
+    MfaResult:
+      type: object
+      required: [result]
+      properties:
+        result: { type: string, enum: [ok, wrong, locked, not_enrolled] }
+        enrolled: { type: boolean }
+        pending: { type: boolean }
+
+    PushSubscription:
+      type: object
+      required: [endpoint, keys]
+      properties:
+        endpoint: { type: string, maxLength: 1000 }
+        keys:
+          type: object
+          required: [p256dh, auth]
+          properties:
+            p256dh: { type: string, maxLength: 200 }
+            auth: { type: string, maxLength: 100 }
+
+    PushStatus:
+      type: object
+      required: [status, subscriptions]
+      properties:
+        status: { type: string }
+        subscriptions: { type: integer }
 
     NotificationList:
       type: object

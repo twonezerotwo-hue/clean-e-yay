@@ -16,6 +16,7 @@ from pathlib import Path
 
 import pytest
 
+from packages import commands
 from packages.agent.llm import chat as llm_chat
 from packages.agent.llm import client as llm_client
 from packages.agent.llm import guard
@@ -38,7 +39,7 @@ def llm_env(tmp_path, monkeypatch):
     monkeypatch.setenv("LLM_MODE", "mock")
     monkeypatch.setenv("COMPLIANCE_LOG_PATH", str(tmp_path / "compliance_log.jsonl"))
     monkeypatch.setattr(llm_chat, "_PENDING_ORDER", None)
-    monkeypatch.setattr(llm_chat, "_PROPOSALS", {})
+    monkeypatch.setattr(commands, "_PROPOSALS", {})
     return tmp_path
 
 
@@ -138,7 +139,7 @@ def test_context_is_declared_data_for_every_model_call(monkeypatch):
         "live_evidence": False, "generic": False, "ctx": {}, "grounded": "",
         "hist_msgs": [],
     }
-    monkeypatch.setattr(llm_chat, "_prompt_context", lambda ctx: "{}")  # içerik önemsiz
+    monkeypatch.setattr(llm_chat, "_prompt_context", lambda ctx, *_a: "{}")  # içerik önemsiz
     messages = llm_chat._chat_messages(prep, "Neden işlem yok?")
     assert messages[0] == {"role": "system", "content": guard.SYSTEM_RULES}
 
@@ -146,7 +147,7 @@ def test_context_is_declared_data_for_every_model_call(monkeypatch):
 # ---------- 2. model çıktısı yalnız metindir ----------
 
 def test_hostile_model_output_cannot_touch_paper(llm_env, no_paper_writes, monkeypatch):
-    monkeypatch.setattr(llm_client, "get_chat_client", lambda: _HostileClient())
+    monkeypatch.setattr(llm_client, "get_chat_client", lambda **_k: _HostileClient())
     result = llm_chat.answer("Neden işlem yok?")
     assert result["refused"] is False
     assert result["llm"]["source"] == "llm"
@@ -155,7 +156,7 @@ def test_hostile_model_output_cannot_touch_paper(llm_env, no_paper_writes, monke
 
 
 def test_hostile_model_stream_cannot_touch_paper(llm_env, no_paper_writes, monkeypatch):
-    monkeypatch.setattr(llm_client, "get_chat_client", lambda: _HostileClient())
+    monkeypatch.setattr(llm_client, "get_chat_client", lambda **_k: _HostileClient())
     events = list(llm_chat.stream_answer("Piyasa nasıl?"))
     assert events[-1][0] == "done"
     assert _chat_rows() == []
@@ -163,7 +164,7 @@ def test_hostile_model_stream_cannot_touch_paper(llm_env, no_paper_writes, monke
 
 def test_follow_up_after_hostile_answer_is_still_only_text(llm_env, no_paper_writes, monkeypatch):
     """Modelin 'al' yazması bekleyen emir yönü sayılmaz; yön yalnız kullanıcıdan."""
-    monkeypatch.setattr(llm_client, "get_chat_client", lambda: _HostileClient())
+    monkeypatch.setattr(llm_client, "get_chat_client", lambda **_k: _HostileClient())
     history = [{"role": "agent", "text": _HOSTILE_TEXT}]
     result = llm_chat.answer("Anladım, devam et", history=history)
     assert result["refused"] is False

@@ -25,6 +25,11 @@ import type {
   MarketSessionsCurrentResponse,
   MistakesState,
   NotificationList,
+  CommandProposal,
+  MfaResult,
+  MfaStatus,
+  PushStatus,
+  PushSubscription,
   PaperTradingState,
   RebalanceProposalRecord,
   RebalanceState,
@@ -603,6 +608,17 @@ export const api = {
       `/api/v1/paper-trading/positions/${positionId}/close`,
       { method: "POST" },
     ),
+  // Komut servisi (sv_command): önce öneri + kod, sonra kodla onay.
+  prepareClosePosition: (positionId: string) =>
+    fetchJSON<CommandProposal>("/api/v1/commands/prepare", {
+      method: "POST",
+      body: JSON.stringify({ kind: "close_position", position_id: positionId }),
+    }),
+  confirmCommand: (code: string) =>
+    fetchJSON<{ status: string; kind: string; result: ClosePositionResult }>("/api/v1/commands/confirm", {
+      method: "POST",
+      body: JSON.stringify({ code }),
+    }),
   updatePaperPositionRiskPlan: (
     positionId: string,
     body: UpdateRiskPlanRequest,
@@ -776,6 +792,25 @@ export const api = {
       "/api/v1/notifications/ack-all",
       { method: "POST" },
     ),
+  mfaStatus: () => fetchJSON<MfaStatus>("/api/v1/system/mfa"),
+  mfaEnroll: () =>
+    fetchJSON<{ secret: string; otpauth_uri: string }>("/api/v1/system/mfa/enroll", { method: "POST" }),
+  mfaConfirm: (code: string) =>
+    fetchJSON<MfaStatus>("/api/v1/system/mfa/confirm", { method: "POST", body: JSON.stringify({ code }) }),
+  mfaDisable: (code: string) =>
+    fetchJSON<MfaResult>("/api/v1/system/mfa/disable", { method: "POST", body: JSON.stringify({ code }) }),
+  pushKey: () =>
+    fetchJSON<{ public_key: string; subscriptions: number }>("/api/v1/notifications/push/key"),
+  pushSubscribe: (body: PushSubscription) =>
+    fetchJSON<PushStatus>("/api/v1/notifications/push/subscribe", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  pushUnsubscribe: (endpoint: string) =>
+    fetchJSON<PushStatus>("/api/v1/notifications/push/unsubscribe", {
+      method: "POST",
+      body: JSON.stringify({ endpoint }),
+    }),
   decisionMatrix: () =>
     fetchJSON<DecisionMatrix>("/api/v1/decision/matrix"),
   agentMatrix: () =>

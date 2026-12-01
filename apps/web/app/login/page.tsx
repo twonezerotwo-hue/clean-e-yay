@@ -7,6 +7,8 @@ import { useState, type FormEvent } from "react";
 // tarayıcıda saklanır (ayrıca sorulmaz).
 export default function LoginPage() {
   const [token, setToken] = useState("");
+  const [code, setCode] = useState("");
+  const [needCode, setNeedCode] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -19,10 +21,20 @@ export default function LoginPage() {
       const res = await fetch("/api/session", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ token: token.trim() }),
+        body: JSON.stringify({ token: token.trim(), code: code.trim() }),
       });
       if (!res.ok) {
-        setError(res.status === 401 ? "Anahtar yanlış." : "Giriş şu an yapılamıyor.");
+        const detail = ((await res.json().catch(() => ({}))) as { detail?: string }).detail;
+        if (detail === "code required") {
+          setNeedCode(true);
+          setError("İki adımlı giriş açık: doğrulayıcı uygulamadaki 6 haneli kodu gir.");
+        } else if (detail === "wrong") {
+          setError("Kod yanlış ya da süresi geçmiş.");
+        } else if (res.status === 429) {
+          setError("Çok fazla yanlış kod; 5 dakika sonra tekrar dene.");
+        } else {
+          setError(res.status === 401 ? "Anahtar yanlış." : "Giriş şu an yapılamıyor.");
+        }
         return;
       }
       try {
@@ -66,6 +78,18 @@ export default function LoginPage() {
           placeholder="Yazma anahtarı"
           className="mt-3 w-full rounded-lg border border-white/12 bg-black/40 px-3 py-2 text-sm text-white/85 placeholder:text-white/30 focus:border-accent-cyan/50 focus:outline-none"
         />
+        {needCode ? (
+          <input
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            maxLength={6}
+            value={code}
+            onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
+            aria-label="Doğrulama kodu"
+            placeholder="6 haneli kod"
+            className="mt-2 w-full rounded-lg border border-white/12 bg-black/40 px-3 py-2 text-sm tracking-[0.3em] text-white/85 placeholder:tracking-normal placeholder:text-white/30 focus:border-accent-cyan/50 focus:outline-none"
+          />
+        ) : null}
         {error ? <p className="mt-2 text-xs text-amber-200" aria-live="polite">{error}</p> : null}
         <button
           type="submit"

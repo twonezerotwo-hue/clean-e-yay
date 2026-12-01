@@ -15,6 +15,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from packages import commands
 from packages.agent.llm import chat as llm_chat
 from packages.ops import compliance
 from packages.paper import manual_order, position_ops
@@ -32,7 +33,7 @@ def llm_env(tmp_path, monkeypatch):
     monkeypatch.setenv("LLM_MODE", "mock")
     monkeypatch.setenv("COMPLIANCE_LOG_PATH", str(tmp_path / "compliance_log.jsonl"))
     monkeypatch.setattr(llm_chat, "_PENDING_ORDER", None)
-    monkeypatch.setattr(llm_chat, "_PROPOSALS", {})
+    monkeypatch.setattr(commands, "_PROPOSALS", {})
     return tmp_path
 
 
@@ -136,7 +137,7 @@ def test_code_from_another_chat_is_refused(llm_env, calls):
 def test_expired_code_is_refused(llm_env, calls):
     first = _ask("BTC'yi ters çevir")
     code = _code(first)
-    llm_chat._PROPOSALS[code]["ts"] -= llm_chat._PROPOSAL_TTL_SEC + 1
+    commands._PROPOSALS[code]["ts"] -= commands.TTL_SEC + 1
     result = _ask(f"onayla {code}", _history(first, "BTC'yi ters çevir"))
     assert "confirm:invalid" in result["evidence_used"]
     assert calls == []

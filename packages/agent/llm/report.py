@@ -391,9 +391,9 @@ def _estimate_tokens(system: str, user: str, max_out: int) -> int:
     return (len(system) + len(user)) // 4 + max_out
 
 
-def _llm_section(persona: str, ctx: dict, client) -> tuple[PersonaSection | None, int]:
-    """(section, kullanılan_token). Başarısızsa (None, 0) → fallback."""
-    system, user = _llm_prompt(persona, ctx)
+def _llm_section(persona: str, ctx: dict, client, prompt_ctx: dict | None = None) -> tuple[PersonaSection | None, int]:
+    """(section, kullanılan_token). Başarısızsa (None, 0) → fallback. prompt_ctx: modele giden bağlam."""
+    system, user = _llm_prompt(persona, ctx if prompt_ctx is None else prompt_ctx)
     max_out = budget.max_tokens_per_request()
     client = budget.gate(client, _estimate_tokens(system, user, max_out))  # dolu bütçede yalnız yerel
     if client is None:
@@ -445,7 +445,13 @@ def build_persona_sections(ctx: dict | None = None) -> tuple[list[dict], dict]:
         meta["cached"] = True
         return list(cached.get("sections") or []), meta
 
-    client = llm_client.get_client()
+    # src_llm local_private: tam bağlam (defter dahil) yalnız yerel modele; yerel yoksa uzak
+    # sağlayıcı defter alanları çıkarılmış bağlamı görür.
+    client = llm_client.get_client(private=True)
+    prompt_ctx = ctx
+    if client is None:
+        client = llm_client.get_client()
+        prompt_ctx = ctx_mod.public_context(ctx)
     tokens_used = 0
     sections: list[PersonaSection] = []
     any_llm = False
@@ -456,7 +462,7 @@ def build_persona_sections(ctx: dict | None = None) -> tuple[list[dict], dict]:
     for persona in PERSONAS:
         section = None
         if client is not None:
-            section, used = _llm_section(persona, ctx, client)
+            section, used = _llm_section(persona, ctx, client, prompt_ctx)
             tokens_used += used
             if section is not None:
                 any_llm = True

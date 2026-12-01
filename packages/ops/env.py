@@ -41,4 +41,8 @@ def load_repo_dotenv(*, skip_pytest: bool = False, path: Path | None = None) -> 
             value = value[1:-1]
         if key and key not in os.environ:
             os.environ[key] = value
+    if path is None:  # op_secrets: .env'den kasaya taşınan anahtarlar (yalnız Windows)
+        from packages.ops import vault
+
+        vault.load_into_env()
     return True

@@ -9,9 +9,9 @@ from __future__ import annotations
 import copy
 import hashlib
 import re
-import secrets
 import time
 
+from packages import commands
 from packages.agent import canonical_context as ctx_mod
 from packages.agent.llm import budget, cache, guard, system_memory, web_search
 from packages.agent.llm import client as llm_client
@@ -920,9 +920,8 @@ _PENDING_TTL_SEC = 180
 # öneriye döner; işlem yalnız "onayla <kod>" ile yapılır. Kod tek kullanımlık,
 # 2 dk geçerli ve yalnız önerinin göründüğü sohbetten kabul edilir: istemcinin
 # gönderdiği geçmişin son ajan cevabı "Onay kodu <kod>" ile başlamalı. Kod metnin
-# başında durur; istemci her turun ilk 500 karakterini gönderir.
-_PROPOSALS: dict[str, dict] = {}
-_PROPOSAL_TTL_SEC = 120
+# başında durur; istemci her turun ilk 500 karakterini gönderir. Öneri deposu ve onay
+# kuralı ekranla ortak komut servisinde (packages/commands, sv_command).
 _CONFIRM_RE = re.compile(r"^\s*onayla\s+(\d{4})\s*[.!]*\s*$")
 
 # Soru, danışma ve dilek cümleleri hiçbir zaman işlem değildir ("ETH'yi yarıya
@@ -941,13 +940,7 @@ def _is_question(folded: str) -> bool:
 
 
 def _propose(kind: str, payload: dict, summary: str, tag: str, message: str) -> tuple[str, list[str]]:
-    now = time.time()
-    for code in [c for c, p in _PROPOSALS.items() if now - p["ts"] >= _PROPOSAL_TTL_SEC]:
-        del _PROPOSALS[code]
-    code = f"{secrets.randbelow(10_000):04d}"
-    while code in _PROPOSALS:
-        code = f"{secrets.randbelow(10_000):04d}"
-    _PROPOSALS[code] = {"kind": kind, "payload": payload, "ts": now, "message": message[:120]}
+    code = commands.prepare(kind, payload, source="chat", message=message)
     return (
         f"Onay kodu {code}. {summary} Yapmamı istiyorsan 2 dakika içinde 'onayla {code}' yaz; "
         "başka bir şey yazarsan hiçbir işlem yapılmaz.",
@@ -956,24 +949,20 @@ def _propose(kind: str, payload: dict, summary: str, tag: str, message: str) -> 
 
 
 def _confirm(code: str, history: list[dict] | None) -> tuple[str, list[str]]:
-    prop = _PROPOSALS.get(code)
-    if prop is None or time.time() - prop["ts"] >= _PROPOSAL_TTL_SEC:
-        _PROPOSALS.pop(code, None)
-        return ("Bu onay kodu geçersiz ya da süresi dolmuş; hiçbir işlem yapılmadı. Komutu yeniden yaz.",
-                ["confirm:invalid"])
+    invalid = ("Bu onay kodu geçersiz ya da süresi dolmuş; hiçbir işlem yapılmadı. Komutu yeniden yaz.",
+               ["confirm:invalid"])
+    if commands.peek(code, source="chat") is None:
+        return invalid
     last_agent = next(
         (str((t or {}).get("text") or "") for t in reversed(history or []) if (t or {}).get("role") == "agent"),
         "",
     )
     if not last_agent.lstrip().startswith(f"Onay kodu {code}"):
         return ("Bu kod bu sohbette verilmedi; hiçbir işlem yapılmadı.", ["confirm:foreign"])
-    del _PROPOSALS[code]  # tek kullanımlık: yürütmeden ÖNCE düşer, ikinci onay işlem açmaz
-    if prop["kind"] == "order":
-        text, evidence = _manual_order_answer(prop["payload"])
-    elif prop["kind"] == "pos_op":
-        text, evidence = _position_op_answer(prop["payload"])
-    else:
-        text, evidence = _cancel_answer(prop["payload"])
+    done = commands.confirm(code, source="chat")  # tek kullanımlık: yürütmeden ÖNCE düşer
+    if done is None:
+        return invalid
+    prop, (text, evidence) = done
     return text, [*evidence, f"confirmed:{prop['message']}"]
 
 
@@ -1492,6 +1481,27 @@ def _history_messages(history: list[dict] | None) -> list[dict]:
     return msgs
 
 
+# src_llm (owner kararı 1 Aralık 2026, local_private): kişisel defter içeren soru/cevap yalnız
+# yerel modele gider. Kanıt etiketi, soru, deterministik cevap ya da geçmiş defterden söz
+# ediyorsa özeldir (temkinli: şüphede özel). Özel olmayan sorularda uzak sağlayıcı yalnız
+# defter alanları çıkarılmış bağlamı görür.
+_PRIVATE_EVIDENCE_PREFIXES = ("paper:", "paper_audit:", "mistake:", "outcome:", "learning:", "notif:",
+                              "notifications:", "decision_log:", "ticket", "intent:overview")
+# Kullanıcının yazdığı metin için geniş, sistemin yazdığı metin için dar (kalıp cümleler
+# "asla pozisyon büyütmez" gibi defter bilgisi taşımaz).
+_PRIVATE_WORDS = re.compile(r"pozisyon|portf[oö]y|bakiye|kasa(?:m|n|da|nda|mda)?|equity|pnl|k[aâ]r[ıi]m|zarar|"
+                            r"işlem(?:ler)?im|islem(?:ler)?im|defter|hesab|position|portfolio|balance", re.I)
+_PRIVATE_MARKERS = re.compile(r"pozisyonun|kasada|portföy tarafında", re.I)
+
+
+def _is_private(message: str, evidence: list[str], grounded: str, hist_msgs: list[dict]) -> bool:
+    if any(e.startswith(p) for e in evidence for p in _PRIVATE_EVIDENCE_PREFIXES):
+        return True
+    user_text = " ".join([message, *(m["content"] for m in hist_msgs if m.get("role") == "user")])
+    system_text = " ".join([grounded, *(m["content"] for m in hist_msgs if m.get("role") != "user")])
+    return bool(_PRIVATE_WORDS.search(user_text) or _PRIVATE_MARKERS.search(system_text))
+
+
 def _prepare(message: str, history: list[dict] | None) -> dict:
     """Ortak hazırlık — _grounded_answer TAM 1 KEZ çalışır (side-effect güvenliği).
 
@@ -1517,6 +1527,7 @@ def _prepare(message: str, history: list[dict] | None) -> dict:
         "evidence": evidence,
         "live_evidence": live_evidence,
         "generic": "intent:overview" in evidence,
+        "private": _is_private(message, evidence, grounded, hist_msgs),
         "deterministic_only": any(
             e.startswith(p) for e in evidence for p in _DETERMINISTIC_EVIDENCE_PREFIXES
         ),
@@ -1531,6 +1542,12 @@ def _prepare(message: str, history: list[dict] | None) -> dict:
     }
 
 
+def _no_client_reason(prep: dict) -> str:
+    if prep["mode"] == "off":
+        return "llm_off"
+    return "private_local_only" if prep.get("private", False) else "no_api_key"
+
+
 def _fallback_response(prep: dict, reason: str, model: str | None = None) -> dict:
     return {
         **prep["base"],
@@ -1540,14 +1557,14 @@ def _fallback_response(prep: dict, reason: str, model: str | None = None) -> dic
     }
 
 
-def _prompt_context(ctx: dict) -> str:
+def _prompt_context(ctx: dict, private: bool = False) -> str:
     """LLM bağlamında karar kodlarını kullanıcı diline çevir.
 
     Ham kodlar API evidence alanında kalır; modelin prompt'una girmeleri, modelin
     bunları cevapta aynen tekrarlamasına ve kullanıcıyı kodlarla karşılamasına yol
     açıyordu. Derin kopya, karar state'ini ve golden replay'i değiştirmez.
     """
-    safe = copy.deepcopy(ctx)
+    safe = copy.deepcopy(ctx if private else ctx_mod.public_context(ctx))
     matrix = safe.get("matrix") or {}
     matrix["blocked_by_reasons"] = _humanized_blockers(matrix.get("blocked_by_reasons") or [])
     for key in ("top_cells", "candidate_vs_final_diffs"):
@@ -1597,7 +1614,7 @@ def _chat_messages(prep: dict, message: str) -> list[dict]:
     )
     user = (
         f"{source_label}:\n"
-        f"{_prompt_context(prep['ctx'])}\n\n"
+        f"{_prompt_context(prep['ctx'], prep.get('private', False))}\n\n"
         f"{findings_label}:\n{prep['grounded']}\n\n"
         f"KULLANICI SORUSU: {message}\n\n"
         f"GOREV: Kullanicinin sorusunu dogrudan yanitla. {task_rule}{translate_rule} "
@@ -1637,7 +1654,7 @@ def _clean_llm_result(prep: dict, comp) -> dict:
     }
     from packages.learning import agent_eval
 
-    agent_eval.observe("chat", comp.text, f"{_prompt_context(prep['ctx'])}\n{prep['grounded']}",
+    agent_eval.observe("chat", comp.text, f"{_prompt_context(prep['ctx'], prep.get('private', False))}\n{prep['grounded']}",
                        model=comp.model, source=getattr(comp, "source", None),
                        tokens=getattr(comp, "input_tokens", 0) + getattr(comp, "output_tokens", 0))
     cache.put(prep["cache_key"], result)
@@ -1654,11 +1671,9 @@ def answer(message: str, history: list[dict] | None = None) -> dict:
     if prep["deterministic_only"]:
         return _fallback_response(prep, "deterministic_command")
 
-    client = llm_client.get_chat_client()
+    client = llm_client.get_chat_client(private=prep.get("private", False))
     if client is None:
-        return _fallback_response(
-            prep, "llm_off" if prep["mode"] == "off" else "no_api_key"
-        )
+        return _fallback_response(prep, _no_client_reason(prep))
 
     cached = cache.get(prep["cache_key"])
     if cached is not None:
@@ -1708,11 +1723,9 @@ def stream_answer(message: str, history: list[dict] | None = None):
         yield ("done", _fallback_response(prep, "deterministic_command"))
         return
 
-    client = llm_client.get_chat_client()
+    client = llm_client.get_chat_client(private=prep.get("private", False))
     if client is None:
-        yield ("done", _fallback_response(
-            prep, "llm_off" if prep["mode"] == "off" else "no_api_key"
-        ))
+        yield ("done", _fallback_response(prep, _no_client_reason(prep)))
         return
 
     cached = cache.get(prep["cache_key"])
@@ -1749,3 +1762,9 @@ def stream_answer(message: str, history: list[dict] | None = None):
     used = comp.input_tokens + comp.output_tokens
     budget.record(used if used > 0 else est, comp.source)
     yield ("done", _clean_llm_result(prep, comp))
+
+
+# Sohbet komutlarının yürütücüleri ortak komut servisinde (sv_command).
+commands.register("order", _manual_order_answer)
+commands.register("pos_op", _position_op_answer)
+commands.register("cancel", _cancel_answer)
