@@ -137,6 +137,13 @@ export type AltDataView = {
       hash_rate_th_s?: { last: number; avg_7d: number; avg_30d: number } | null }>;
     mempool?: SourceRow<{ pending_tx?: number; fee_fastest_sat_vb?: number; fee_hour_sat_vb?: number }>;
     fear_greed?: SourceRow<{ value: number; classification?: string; avg_7d?: number }>;
+    // dp_evidence — FRED kredi/stres/likidite, TGA, net likidite; CFTC COT.
+    credit_liquidity?: SourceRow<{
+      series?: Record<string, { label: string; date: string; value: number; change_4w?: number | null }>;
+      tga?: { date: string; tga_musd: number; change_1w_musd?: number | null } | null;
+      net_liquidity_musd?: number; net_liquidity_formula?: string }>;
+    cot?: SourceRow<Record<string, { report_date: string; net?: number | null; net_pct_oi?: number | null;
+      change_1w?: number | null }>>;
   };
 };
 
