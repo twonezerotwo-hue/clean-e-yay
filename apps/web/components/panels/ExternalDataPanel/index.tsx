@@ -76,6 +76,9 @@ export function ExternalDataPanel() {
   const sc = s.stablecoins?.data;
   const tx = s.btc_onchain?.data?.transactions_per_day;
   const mp = s.mempool?.data;
+  const cl = s.credit_liquidity?.data;
+  const ser = cl?.series ?? {};
+  const cot = Object.entries(s.cot?.data ?? {});
   const futures = Object.entries(ref.data?.futures ?? {});
   const stocks = Object.entries(fund.data?.by_symbol ?? {});
 
@@ -108,6 +111,30 @@ export function ExternalDataPanel() {
         <Box title="BTC mempool" status={s.mempool?.status}>
           <Line label="Bekleyen" value={num(mp?.pending_tx, 0)} />
           <Line label="Ücret (hızlı/saat)" value={`${num(mp?.fee_fastest_sat_vb, 0)} / ${num(mp?.fee_hour_sat_vb, 0)} sat/vB`} />
+        </Box>
+      </div>
+
+      <div className="mt-2 grid gap-2 lg:grid-cols-2">
+        <Box title="Kredi ve likidite (FRED, Hazine)" status={s.credit_liquidity?.status}>
+          <Line label="HY spread · 4 hf" value={`${num(ser.BAMLH0A0HYM2?.value)}% · ${num(ser.BAMLH0A0HYM2?.change_4w)}`} />
+          <Line label="Stres (St. Louis) · Chicago" value={`${num(ser.STLFSI4?.value)} · ${num(ser.NFCI?.value)}`} />
+          <Line label="Net likidite (Fed − TGA − ters repo)"
+                value={cl?.net_liquidity_musd != null ? `${(cl.net_liquidity_musd / 1e6).toFixed(2)} trilyon $` : "—"} />
+          <Line label="TGA · 1 hf" value={cl?.tga ? `${(cl.tga.tga_musd / 1e3).toFixed(0)} milyar $ · ${num((cl.tga.change_1w_musd ?? 0) / 1e3, 0)}` : "—"} />
+        </Box>
+        <Box title="Spekülatif pozisyon (CFTC COT, haftalık)" status={s.cot?.status}>
+          {cot.length ? (
+            <ul className="space-y-0.5">
+              {cot.map(([sym, c]) => (
+                <li key={sym}>
+                  <Line label={`${sym} · ${c.report_date}`}
+                        value={`net %${num(c.net_pct_oi)} · 1 hf ${c.change_1w != null && c.change_1w > 0 ? "+" : ""}${num(c.change_1w, 0)}`} />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <span className="text-[11px] text-white/45">COT verisi henüz yok.</span>
+          )}
         </Box>
       </div>
 

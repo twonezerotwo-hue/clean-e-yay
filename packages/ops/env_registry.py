@@ -130,6 +130,7 @@ REGISTRY: dict[str, str] = {
     "NEWS_LABEL_RACE_PATH": "path",
     "TICK_TRIGGER_PATH": "path",
     "FILING_SUMMARIES_PATH": "path",
+    "MACRO_SURPRISE_HISTORY_PATH": "path",
     "REFERENCE_DATA_PATH": "path",
     "EVENT_OFFSETS_PATH": "path",
     "EVENT_OUTCOMES_PATH": "path",

@@ -130,8 +130,26 @@ def releases(now: datetime | None = None) -> list[Catalyst]:
             historical_surprise_volatility=spec.sigma,
             evidence=["Federal Reserve Bank of St. Louis FRED", f"series={spec.series}", f"derived={spec.how}"],
         )
-        out.append(_attach_expectation(row, spec, calendar_rows))
+        out.append(_with_surprise_scale(_attach_expectation(row, spec, calendar_rows), spec))
     return out
+
+
+def _with_surprise_scale(row: Catalyst, spec: Spec) -> Catalyst:
+    """dp_evidence: eşleşen sürprizi geçmiş defterine yaz; seride yeterli sürpriz biriktiyse
+    normalleştirme ölçeği ölçülen sürpriz oynaklığı olur (yoksa spec.sigma)."""
+    try:
+        from packages.data.providers.macro import surprise_history
+        from packages.data.providers.ohlcv import is_fixture_mode
+
+        if row.expected is not None and row.actual is not None and not is_fixture_mode():
+            surprise_history.record(spec.key, row.id, float(row.actual), float(row.expected))
+        emp = surprise_history.sigma(spec.key)
+    except Exception:
+        return row
+    if emp is None:
+        return row
+    return row.model_copy(update={"historical_surprise_volatility": emp,
+                                  "evidence": [*row.evidence, f"surprise_sigma=empirical(n>={surprise_history.MIN_N})"]})
 
 
 def _calendar_rows(now: datetime) -> list[Any]:
