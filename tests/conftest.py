@@ -13,7 +13,8 @@ def _isolated_event_log(tmp_path, monkeypatch):
     monkeypatch.setenv("BAR_HISTORY_DIR", str(tmp_path / "bar_history"))
     # Yeni veri kaynakları (src_alt, src_ref, src_fund) da geçici klasöre yazar.
     for name, file in (("ALT_DATA_PATH", "alt_data.json"), ("REFERENCE_DATA_PATH", "reference_data.json"),
-                       ("FUNDAMENTALS_PATH", "fundamentals.json"), ("FUND_EVENTS_PATH", "fund_events.jsonl")):
+                       ("FUNDAMENTALS_PATH", "fundamentals.json"), ("FUND_EVENTS_PATH", "fund_events.jsonl"),
+                       ("OPS_ALERT_HISTORY_PATH", "ops_alert_history.jsonl")):
         monkeypatch.setenv(name, str(tmp_path / file))
     # Testler yeni kaynaklar için ağa çıkmaz (test modu açılmamış testlerde de); kendi
     # testleri sahte yanıtla izni açar.

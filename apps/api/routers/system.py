@@ -28,6 +28,15 @@ def get_system_metrics() -> dict:
     return {**metrics.tick_metrics(), "streams": {"kraken_ws": kraken_ws.status()}}
 
 
+@router.get("/system/observability")
+def get_system_observability() -> dict:
+    """Gözlemlenebilirlik panosu (op_obs): tick süreleri, sağlayıcı başarı oranı, kota, akışlar,
+    öğrenme turu, alarm doğruluğu ve kritik açıklama yakalama — salt okuma."""
+    from packages.ops import observability
+
+    return observability.report()
+
+
 @router.get("/system/registry")
 def get_system_registry() -> dict:
     """Model, sinyal ve ajan sürümleri (salt okuma)."""

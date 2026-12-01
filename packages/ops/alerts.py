@@ -149,6 +149,7 @@ def evaluate(now: datetime | None = None) -> dict[str, Any]:
     found = collect(now)
     state = _load_state()
     out: list[Notification] = []
+    episodes: list[dict] = []   # op_obs: alarm geçmişi (açıldı / hatırlatma / düzeldi)
 
     def note(priority: str, title: str, body: str) -> None:
         out.append(Notification(
@@ -162,15 +163,26 @@ def evaluate(now: datetime | None = None) -> dict[str, Any]:
         if not row.get("active"):
             note(alert["priority"], alert["title"], alert["body"])
             state[key] = {"active": True, "since": now.isoformat(), "last_sent": now.isoformat(), "title": alert["title"]}
+            episodes.append({"key": key, "event": "raised", "at": now.isoformat(), "title": alert["title"]})
         elif last_sent is None or now - last_sent >= _repeat():
             note(alert["priority"], alert["title"] + " (sürüyor)", alert["body"])
             row["last_sent"] = now.isoformat()
+            episodes.append({"key": key, "event": "repeat", "at": now.isoformat()})
     for key, row in state.items():
         if row.get("active") and key not in found:
             note("low", "Düzeldi: " + str(row.get("title") or key), f"{row.get('since')} başlayan sorun giderildi.")
             row["active"] = False
             row["resolved_at"] = now.isoformat()
+            since = _parse(row.get("since"))
+            episodes.append({"key": key, "event": "resolved", "at": now.isoformat(),
+                             "duration_sec": round((now - since).total_seconds()) if since else None})
 
     append_many(out)
+    if episodes:
+        from packages.ops.observability import history_path
+        from packages.ops.store import append_jsonl_rotating
+
+        for ep in episodes:
+            append_jsonl_rotating(history_path(), ep, max_bytes=2 * 1024 * 1024)
     write_text_atomic(_state_path(), json.dumps(state, ensure_ascii=False, indent=2))
     return {"active": sorted(found), "sent": len(out)}

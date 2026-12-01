@@ -154,6 +154,7 @@ REGISTRY: dict[str, str] = {
     "DECISION_RECORD_DIR": "path",
     "DECISION_RECORD_RETENTION_DAYS": "behavior",
     "OPS_ALERTS_STATE_PATH": "path",
+    "OPS_ALERT_HISTORY_PATH": "path",
     "OPS_ALERT_REPEAT_HOURS": "behavior",
     "OPS_ALERT_TICK_SLOW_MS": "behavior",
     "PHYSICAL_COMMODITIES_CONFIG_PATH": "path",

@@ -191,6 +191,11 @@ export const useFundamentals = () => {
   return useQuery({ queryKey: qk.fundamentals, queryFn: api.fundamentals, staleTime: 300_000, ...policy });
 };
 
+export const useObservability = () => {
+  const policy = usePanelQueryPolicy(60_000);
+  return useQuery({ queryKey: qk.observability, queryFn: api.observability, staleTime: 30_000, ...policy });
+};
+
 export const useUpdatePaperPositionRiskPlan = () => {
   const queryClient = useQueryClient();
   return useMutation({

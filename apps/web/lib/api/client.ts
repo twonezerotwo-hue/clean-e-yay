@@ -79,6 +79,7 @@ import type {
   AltDataView,
   ChampionReplayView,
   FundamentalsView,
+  ObservabilityView,
   ReferenceDataView,
   DecisionChainView,
   RiskProfileUpdate,
@@ -596,6 +597,7 @@ export const api = {
   altData: () => fetchJSON<AltDataView>("/api/v1/data/alt"),
   referenceData: () => fetchJSON<ReferenceDataView>("/api/v1/data/reference"),
   fundamentals: () => fetchJSON<FundamentalsView>("/api/v1/data/fundamentals"),
+  observability: () => fetchJSON<ObservabilityView>("/api/v1/system/observability"),
   closePaperPosition: (positionId: string) =>
     fetchJSON<ClosePositionResult>(
       `/api/v1/paper-trading/positions/${positionId}/close`,

@@ -55,6 +55,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/observability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Gözlem panosu — tick süreleri, sağlayıcı başarı oranı, kota, akışlar, alarm doğruluğu ve kritik açıklama yakalama (read-only) */
+        get: operations["getSystemObservability"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/registry": {
         parameters: {
             query?: never;
@@ -952,6 +969,23 @@ export interface paths {
         };
         /** Çıkış Otopsisi — kötü çıkışın nerede/kaça olduğu (AUTO kohort, read-only) */
         get: operations["getLearningExitForensics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/learning/reaction-study": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Bilanço tepkisi (sürpriz yönü sonraki anormal getiriyi bildi mi) ve makro yön matrisi düzeltme önerileri — owner onayı bekler (read-only) */
+        get: operations["getLearningReactionStudy"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5020,6 +5054,28 @@ export interface operations {
             };
         };
     };
+    getSystemObservability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
     getSystemRegistry: {
         parameters: {
             query?: never;
@@ -6236,6 +6292,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExitForensicsView"];
+                };
+            };
+        };
+    };
+    getLearningReactionStudy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
         };

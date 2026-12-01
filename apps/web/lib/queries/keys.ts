@@ -91,4 +91,5 @@ export const qk = {
   altData: ["data", "alt"] as const,
   referenceData: ["data", "reference"] as const,
   fundamentals: ["data", "fundamentals"] as const,
+  observability: ["system", "observability"] as const,
 };

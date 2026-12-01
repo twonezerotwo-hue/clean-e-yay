@@ -45,6 +45,19 @@ paths:
               schema:
                 $ref: "#/components/schemas/SystemMetrics"
 
+  /api/v1/system/observability:
+    get:
+      operationId: getSystemObservability
+      summary: Gözlem panosu — tick süreleri, sağlayıcı başarı oranı, kota, akışlar, alarm doğruluğu ve kritik açıklama yakalama (read-only)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+
   /api/v1/system/registry:
     get:
       operationId: getSystemRegistry
@@ -845,6 +858,19 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ExitForensicsView" }
+
+  /api/v1/learning/reaction-study:
+    get:
+      operationId: getLearningReactionStudy
+      summary: Bilanço tepkisi (sürpriz yönü sonraki anormal getiriyi bildi mi) ve makro yön matrisi düzeltme önerileri — owner onayı bekler (read-only)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
 
   /api/v1/learning/owner-feedback:
     get:
