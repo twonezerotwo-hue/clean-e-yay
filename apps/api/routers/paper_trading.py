@@ -168,6 +168,56 @@ def ack_all_notifications() -> dict:
     return {"status": "ok", "marked": n}
 
 
+class PushKeys(BaseModel):
+    p256dh: str = Field(max_length=200)
+    auth: str = Field(max_length=100)
+
+
+class PushSubscriptionIn(BaseModel):
+    endpoint: str = Field(max_length=1000)
+    keys: PushKeys
+
+
+class PushEndpointIn(BaseModel):
+    endpoint: str = Field(max_length=1000)
+
+
+@router.get("/notifications/push/key")
+def push_key() -> dict:
+    """Web Push (ui_voice): uygulama sunucusu anahtarı ve kayıtlı cihaz sayısı."""
+    from packages.notifications import webpush
+
+    return {"public_key": webpush.public_key(), "subscriptions": len(webpush.subscriptions())}
+
+
+@router.post("/notifications/push/subscribe")
+def push_subscribe(body: PushSubscriptionIn) -> dict:
+    from packages.notifications import webpush
+
+    try:
+        n = webpush.subscribe(body.endpoint, body.keys.p256dh, body.keys.auth)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"status": "ok", "subscriptions": n}
+
+
+@router.post("/notifications/push/unsubscribe")
+def push_unsubscribe(body: PushEndpointIn) -> dict:
+    from packages.notifications import webpush
+
+    removed = webpush.unsubscribe(body.endpoint)
+    return {"status": "ok" if removed else "not_found", "subscriptions": len(webpush.subscriptions())}
+
+
+@router.post("/notifications/push/test")
+def push_test() -> dict:
+    """Kayıtlı cihazlara deneme bildirimi."""
+    from packages.notifications import webpush
+
+    out = webpush.send("E-yAy deneme bildirimi", "Telefon bildirimi çalışıyor.", "push-test")
+    return {"status": "ok", **out}
+
+
 @router.post("/paper-trading/positions/{position_id}/close")
 def close_position_manual(position_id: str) -> dict:
     """Owner — tek açık pozisyonu manuel kapat (MANUAL exit). Paper-safe; broker yok.

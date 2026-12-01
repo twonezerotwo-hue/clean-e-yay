@@ -2,6 +2,10 @@
 // işletim sisteminin bildirimine düşürür (telefonda ngrok üzerinden açık sekme dahil).
 // Owner açar; izin tarayıcıdan istenir. Android Chrome `new Notification` kabul etmez,
 // bu yüzden bildirim varsa service worker kaydı üzerinden gösterilir (public/sw.js).
+// Web Push (owner kararı 1 Aralık 2026): açılınca cihaz sunucuya kaydolur; sekme kapalıyken
+// de aynı bildirimler gelir (aynı etiket → sekme açıkken üst üste binmez).
+
+import { api } from "./api/client";
 
 const KEY = "eyay.systemNotify";
 
@@ -38,18 +42,49 @@ async function registration(): Promise<ServiceWorkerRegistration | null> {
   }
 }
 
+async function subscribePush(reg: ServiceWorkerRegistration): Promise<void> {
+  if (!("PushManager" in window)) return;
+  try {
+    const { public_key } = await api.pushKey();
+    const sub =
+      (await reg.pushManager.getSubscription()) ??
+      (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: public_key }));
+    const json = sub.toJSON();
+    if (json.endpoint && json.keys?.p256dh && json.keys?.auth) {
+      await api.pushSubscribe({ endpoint: json.endpoint, keys: { p256dh: json.keys.p256dh, auth: json.keys.auth } });
+    }
+  } catch {
+    // push desteklenmiyor ya da sunucuya ulaşılamadı — sekme içi bildirim yine çalışır
+  }
+}
+
 export async function enableSystemNotify(): Promise<boolean> {
   if (!systemNotifySupported()) return false;
   const permission =
     Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
   const ok = permission === "granted";
   writeFlag(ok);
-  if (ok) await registration();
+  if (ok) {
+    const reg = await registration();
+    if (reg) await subscribePush(reg);
+  }
   return ok;
 }
 
 export function disableSystemNotify(): void {
   writeFlag(false);
+  void (async () => {
+    try {
+      const reg = await navigator.serviceWorker?.getRegistration("/");
+      const sub = await reg?.pushManager?.getSubscription();
+      if (sub) {
+        await api.pushUnsubscribe(sub.endpoint);
+        await sub.unsubscribe();
+      }
+    } catch {
+      // kayıt yoksa yapılacak bir şey yok
+    }
+  })();
 }
 
 export async function showSystemNotification(title: string, body: string, tag: string): Promise<void> {

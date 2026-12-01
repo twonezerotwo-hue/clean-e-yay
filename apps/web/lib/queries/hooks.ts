@@ -95,7 +95,8 @@ export const usePaperTradingState = () => {
 export const useClosePaperPosition = () => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (positionId: string) => api.closePaperPosition(positionId),
+    // Komut servisi (sv_command): ikinci tıklama, ilk tıklamada sunucunun verdiği kodla onaylar.
+    mutationFn: (code: string) => api.confirmCommand(code),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: qk.paperTradingState });
       void queryClient.invalidateQueries({ queryKey: qk.cockpitBrief });

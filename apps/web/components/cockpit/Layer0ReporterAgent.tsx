@@ -629,6 +629,7 @@ function PositionManageModal({
   const [tpDraft, setTpDraft] = useState(numericDraft(position.tp));
   const [actionOpen, setActionOpen] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
+  const [closeCode, setCloseCode] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -675,12 +676,22 @@ function PositionManageModal({
 
   const fullClose = () => {
     if (!confirmClose) {
-      setConfirmClose(true);
-      setNotice("Tam kapatma için ikinci onay gerekiyor.");
+      setError(null);
+      api
+        .prepareClosePosition(position.id)
+        .then((proposal) => {
+          setCloseCode(proposal.code);
+          setConfirmClose(true);
+          setNotice(`${proposal.summary} Onay için 2 dakika var.`);
+        })
+        .catch((prepareError: unknown) =>
+          setError(mutationErrorMessage(prepareError, "Kapatma önerisi alınamadı.")),
+        );
       return;
     }
     setError(null);
-    closePosition.mutate(position.id, {
+    setConfirmClose(false);
+    closePosition.mutate(closeCode, {
       onSuccess: () => {
         setNotice("Pozisyon kapatma isteği backend'e iletildi.");
         onClose();

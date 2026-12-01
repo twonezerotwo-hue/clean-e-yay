@@ -595,9 +595,14 @@ def get_local_client() -> OllamaClient | None:
     return OllamaClient() if get_mode() == "ollama" else None
 
 
-def get_client() -> MockLLMClient | GroqClient | OpenRouterClient | OllamaClient | FallbackLLMClient | None:
-    """Aktif mod için client; off (veya anahtarsız remote) → None."""
+def get_client(private: bool = False) -> MockLLMClient | GroqClient | OpenRouterClient | OllamaClient | FallbackLLMClient | None:
+    """Aktif mod için client; off (veya anahtarsız remote) → None.
+
+    private=True: kişisel defter bağlamı taşıyan istek (owner kararı 1 Aralık 2026,
+    local_private) — yalnız yerel model; uzak sağlayıcıya DÜŞMEZ, yerel yoksa None."""
     mode = get_mode()
+    if private:
+        return MockLLMClient() if mode == "mock" else get_local_client()
     if mode == "mock":
         return MockLLMClient()
     if mode == "groq":
@@ -615,14 +620,16 @@ def _truthy_env(name: str) -> bool:
     return (os.environ.get(name) or "").strip().lower() in {"1", "true", "yes", "on"}
 
 
-def get_chat_client() -> MockLLMClient | GroqClient | OpenRouterClient | OllamaClient | FallbackLLMClient | None:
+def get_chat_client(private: bool = False) -> MockLLMClient | GroqClient | OpenRouterClient | OllamaClient | FallbackLLMClient | None:
     """Chat (canlı panel) için client — persona raporlarından FARKLI sıra.
 
     Ollama modunda default Groq-önce ([Groq?, OpenRouter?, Ollama]): chat'te hız +
     kalite birincil, lokal 7B model yedek (owner kararı 2026-07-03).
     CHAT_LLM_LOCAL_FIRST=1 eski lokal-önce sıraya döndürür. Persona raporları
-    get_client() ile aynen lokal-önce kalır.
+    get_client() ile aynen lokal-önce kalır. private=True → yalnız yerel (get_client).
     """
+    if private:
+        return get_client(private=True)
     mode = get_mode()
     if mode != "ollama":
         return get_client()

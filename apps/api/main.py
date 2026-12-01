@@ -41,6 +41,7 @@ from apps.api.routers import (  # noqa: E402
     briefing,
     chat,
     cockpit,
+    commands,
     dashboard_state,
     data,
     decision,
@@ -140,6 +141,7 @@ def create_app() -> FastAPI:
     app.include_router(ai_report.router, prefix=prefix)
     app.include_router(chat.router, prefix=prefix)
     app.include_router(paper_trading.router, prefix=prefix)
+    app.include_router(commands.router, prefix=prefix)
     app.include_router(market_sessions.router, prefix=prefix)
     app.include_router(learning.router, prefix=prefix)
     app.include_router(agent_mode.router, prefix=prefix)

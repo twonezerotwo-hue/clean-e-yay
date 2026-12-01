@@ -396,6 +396,19 @@ def context_digest(ctx: dict) -> str:
     return hashlib.sha1(raw.encode("utf-8")).hexdigest()[:16]
 
 
+# src_llm (owner kararı 1 Aralık 2026, local_private): kişisel defter alanları (kasa, kâr/zarar,
+# açık pozisyonlar, pozisyon kümeleri, hata parmak izleri, hücre başına kâğıt işlem) uzak
+# sağlayıcıya giden bağlama girmez; tam bağlam yalnız yerel modele gider.
+PRIVATE_KEYS = ("paper", "correlation_clusters", "learning")
+
+
+def public_context(ctx: dict) -> dict:
+    out = {k: v for k, v in ctx.items() if k not in PRIVATE_KEYS}
+    if isinstance(out.get("matrix"), dict):
+        out["matrix"] = {k: v for k, v in out["matrix"].items() if k != "paper_actions"}
+    return out
+
+
 def context_for_prompt(ctx: dict) -> str:
     """Prompt'a gömülecek JSON (kompakt, deterministik sıralı)."""
     return json.dumps(ctx, sort_keys=True, ensure_ascii=False, default=str)
@@ -411,4 +424,5 @@ __all__ = [
     "context_digest",
     "context_for_prompt",
     "no_actionable_decision",
+    "public_context",
 ]

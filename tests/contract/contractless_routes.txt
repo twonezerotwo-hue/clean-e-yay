@@ -1,6 +1,6 @@
 # Sözleşme borcu (B1): kodda olup contracts/openapi.yaml'da OLMAYAN route'lar.
 # Bu liste yalnız KÜÇÜLEBİLİR. Yeni route önce openapi.yaml'a eklenir (+ make codegen).
-# YEREL GEÇİCİ (30 Kasım 2026): risk/profile (GET, PUT), learning/champion-replay, learning/research-report(.csv), learning/owner-feedback, decision/chain, data/features, data/alt, data/reference, data/fundamentals, learning/reaction-study, system/observability main'de sözleşmede; yerel openapi.yaml diğer oturumun açık işi. Sözleşme birleşince silinir.
+# YEREL GEÇİCİ (30 Kasım 2026): risk/profile (GET, PUT), learning/champion-replay, learning/research-report(.csv), learning/owner-feedback, decision/chain, data/features, data/alt, data/reference, data/fundamentals, learning/reaction-study, system/observability, notifications/push/*, system/mfa*, commands/* main'de sözleşmede; yerel openapi.yaml diğer oturumun açık işi. Sözleşme birleşince silinir.
 DELETE /api/v1/assets/custom/{symbol}
 DELETE /api/v1/paper-trading/orders
 DELETE /api/v1/paper-trading/orders/{order_id}
@@ -29,16 +29,27 @@ GET /api/v1/learning/threshold-autotune
 GET /api/v1/learning/zero-two-strategy
 GET /api/v1/learning/zone-proposer
 GET /api/v1/learning/zone-proposer/chart/{symbol}
+GET /api/v1/notifications/push/key
 GET /api/v1/paper-trading/orders
 GET /api/v1/risk/profile
+GET /api/v1/system/mfa
 GET /api/v1/system/observability
 GET /api/v1/technical/chart/{asset_code}
 PATCH /api/v1/paper-trading/positions/{position_id}/risk-plan
 POST /api/v1/assets/custom
+POST /api/v1/commands/confirm
+POST /api/v1/commands/prepare
 POST /api/v1/learning/guard-safety/adopt
 POST /api/v1/learning/rebalance/approve
 POST /api/v1/learning/rebalance/propose
 POST /api/v1/learning/rebalance/reject
 POST /api/v1/learning/zone-proposer/verdict
+POST /api/v1/notifications/push/subscribe
+POST /api/v1/notifications/push/test
+POST /api/v1/notifications/push/unsubscribe
 POST /api/v1/paper-trading/positions/open
+POST /api/v1/system/mfa/confirm
+POST /api/v1/system/mfa/disable
+POST /api/v1/system/mfa/enroll
+POST /api/v1/system/mfa/verify
 PUT /api/v1/risk/profile

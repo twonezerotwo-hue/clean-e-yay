@@ -70,6 +70,12 @@ class EventBus:
             evt.id = rec["id"]
         except Exception:
             _log.debug("event log append failed", exc_info=True)
+        try:  # Web Push (ui_voice): telefon bildirimi; olay bir kez yazıldıysa
+            from packages.notifications import webpush
+
+            webpush.on_event(type, evt.payload)
+        except Exception:
+            _log.debug("web push failed", exc_info=True)
         if not self._subs:
             return
         for sub in list(self._subs):

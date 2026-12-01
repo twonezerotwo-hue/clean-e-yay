@@ -15,7 +15,9 @@ def _isolated_event_log(tmp_path, monkeypatch):
     for name, file in (("ALT_DATA_PATH", "alt_data.json"), ("REFERENCE_DATA_PATH", "reference_data.json"),
                        ("FUNDAMENTALS_PATH", "fundamentals.json"), ("FUND_EVENTS_PATH", "fund_events.jsonl"),
                        ("OPS_ALERT_HISTORY_PATH", "ops_alert_history.jsonl"),
-                       ("AGENT_EVAL_LOG_PATH", "agent_eval_log.jsonl")):
+                       ("AGENT_EVAL_LOG_PATH", "agent_eval_log.jsonl"),
+                       ("PUSH_SUBSCRIPTIONS_PATH", "push_subscriptions.json"), ("VAPID_KEY_PATH", "vapid.pem"),
+                       ("MFA_PATH", "mfa.json"), ("SECRETS_VAULT_PATH", "secrets_vault.json")):
         monkeypatch.setenv(name, str(tmp_path / file))
     # Testler yeni kaynaklar için ağa çıkmaz (test modu açılmamış testlerde de); kendi
     # testleri sahte yanıtla izni açar.

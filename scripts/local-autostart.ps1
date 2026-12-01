@@ -157,6 +157,28 @@ if (Test-Path $envFile) {
         }
     }
     Klog "env yuklendi: $loaded degisken (.env)"
+    # op_secrets: .env'den tasinan anahtarlar DPAPI kasasinda (yalniz bu Windows kullanicisi
+    # cozer). Degerler loglanmaz; ortamda zaten olan deger kazanir.
+    $vaultFile = Join-Path $root "data\runtime\secrets_vault.json"
+    if (Test-Path $vaultFile) {
+        try {
+            Add-Type -AssemblyName System.Security
+            $vault = Get-Content $vaultFile -Raw | ConvertFrom-Json
+            $fromVault = 0
+            foreach ($p in $vault.PSObject.Properties) {
+                if (-not [Environment]::GetEnvironmentVariable($p.Name)) {
+                    $plain = [System.Security.Cryptography.ProtectedData]::Unprotect(
+                        [Convert]::FromBase64String($p.Value), $null,
+                        [System.Security.Cryptography.DataProtectionScope]::CurrentUser)
+                    [Environment]::SetEnvironmentVariable($p.Name, [System.Text.Encoding]::UTF8.GetString($plain))
+                    $fromVault++
+                }
+            }
+            Klog "kasa yuklendi: $fromVault anahtar (DPAPI)"
+        } catch {
+            Klog "FATAL: kasa cozulemedi -> $vaultFile ($($_.Exception.Message))"
+        }
+    }
 } else {
     # FAIL-LOUD (project rule): a missing .env is not a warning - it silently
     # reverts every flag to its OFF default and drops every provider key.
