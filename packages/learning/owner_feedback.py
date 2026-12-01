@@ -79,6 +79,10 @@ def summarize(events: list[dict], net_r: dict[str, float], bars_of=None) -> dict
         rs = by.get(name, [])
         scored = [r["net_r"] for r in rs if r["net_r"] is not None]
         fwd = [r["fwd_ret_pct"] for r in rs if r["fwd_ret_pct"] is not None]
+        # Piyasa yönü (işaretsiz): long'da getiri aynı, short'ta ters — plasebo kıyası için.
+        raw = [r["fwd_ret_pct"] if r["side"] != "short" else -r["fwd_ret_pct"]
+               for r in rs if r["fwd_ret_pct"] is not None]
+        longs = sum(1 for r in rs if r["fwd_ret_pct"] is not None and r["side"] != "short")
         table[name] = {
             "n": len(rs), "scored": len(scored),
             "mean_net_r": round(sum(scored) / len(scored), 4) if scored else None,
@@ -86,6 +90,8 @@ def summarize(events: list[dict], net_r: dict[str, float], bars_of=None) -> dict
             "fwd_scored": len(fwd),
             "mean_fwd_ret_pct": round(sum(fwd) / len(fwd), 4) if fwd else None,
             "fwd_hit_share": round(sum(x > 0 for x in fwd) / len(fwd), 4) if fwd else None,
+            "fwd_up_share": round(sum(x > 0 for x in raw) / len(raw), 4) if raw else None,
+            "fwd_long_share": round(longs / len(fwd), 4) if fwd else None,
         }
     notes = [r for r in rows if r["note"]][-20:]
     acted = table["approved"]["n"] + table["rejected"]["n"] + table["dismissed"]["n"]

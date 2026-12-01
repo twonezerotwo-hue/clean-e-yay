@@ -34,8 +34,10 @@ def test_summary_joins_decision_note_and_outcome():
     out = fb.summarize(events, {"dec_a": 1.4}, _bars)
     d = out["decisions"]
     assert d["approved"] == {"n": 1, "scored": 1, "mean_net_r": 1.4, "win_share": 1.0, "fwd_scored": 1,
-                             "mean_fwd_ret_pct": round((1.01 ** 5 - 1) * 100, 4), "fwd_hit_share": 1.0}
+                             "mean_fwd_ret_pct": round((1.01 ** 5 - 1) * 100, 4), "fwd_hit_share": 1.0,
+                             "fwd_up_share": 1.0, "fwd_long_share": 1.0}
     assert d["rejected"]["fwd_hit_share"] == 0.0 and d["rejected"]["mean_fwd_ret_pct"] < 0   # short, piyasa yukarı
+    assert d["rejected"]["fwd_up_share"] == 1.0 and d["rejected"]["fwd_long_share"] == 0.0  # plasebo için piyasa yönü
     assert d["expired"]["n"] == 1 and out["owner_acted_share"] == round(2 / 3, 4)
     assert [n["note"] for n in out["recent_notes"]] == ["haber riski", "trend net"]
 

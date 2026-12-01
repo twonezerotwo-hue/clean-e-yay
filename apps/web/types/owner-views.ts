@@ -166,4 +166,20 @@ export type FundamentalsRow = {
 
 export type FundamentalsView = { generated_at?: string; authority?: string; by_symbol?: Record<string, FundamentalsRow> };
 
+export type ObservabilityView = {
+  generated_at?: string;
+  tick?: { status?: string; samples?: number; total_sec?: Record<string, number> | null };
+  providers?: { count: number; ok: number; by_provider: Record<string, { status?: string; calls: number;
+    fallbacks: number; success_share?: number | null; last_error?: string | null }> };
+  quota?: Record<string, { count?: number; day?: string; denied?: number; per_day?: number }>;
+  streams?: Record<string, { connected?: boolean; messages?: number; reconnects?: number; last_error?: string | null }>;
+  learning?: { status?: string; completed_at?: string; duration_ms?: number; errors?: number };
+  cost?: { llm_tokens_today?: number; llm_daily_budget?: number; llm_budget_share?: number | null };
+  alerts?: { window_days: number; episodes: number; flapping_share?: number | null;
+    by_key: Record<string, { raised: number; resolved: number; repeats: number; mean_duration_min?: number | null;
+      flapping_share?: number | null }> };
+  releases?: { window_days: number; released: number; captured: number; capture_share?: number | null;
+    median_detection_min?: number | null };
+};
+
 export type ReadinessCriterion = { id: string; passed: boolean; target?: string; reason?: string };

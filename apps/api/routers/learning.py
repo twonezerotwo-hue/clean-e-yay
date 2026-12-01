@@ -151,6 +151,15 @@ def get_champion_replay() -> dict:
     return champion_replay.viewmodel()
 
 
+@router.get("/learning/reaction-study")
+def get_reaction_study() -> dict:
+    """Bilanço tepkisi ve yön matrisi düzeltme önerisi (rs_newsstudy): sürpriz yönü sonraki
+    tepkiyi bildi mi; öneriler owner onayı bekler (salt ölçüm)."""
+    from packages.learning import reaction_study
+
+    return reaction_study.report()
+
+
 @router.get("/learning/owner-feedback")
 def get_owner_feedback() -> dict:
     """İnsan geri bildirimi (ln_feedback): owner'ın onayladığı, reddettiği, kenara koyduğu

@@ -49,11 +49,13 @@ def _gates(days: int = 7) -> Any:
     from packages.learning import gate_counterfactual
 
     today = datetime.now(UTC).date()
-    rows: list[dict] = []
+    rows: list[tuple[str, dict]] = []
     for i in range(days):
-        rows.extend(gate_counterfactual.load_day((today - timedelta(days=i)).isoformat()))
+        day = (today - timedelta(days=i)).isoformat()
+        rows.extend((day, r) for r in gate_counterfactual.load_day(day))
     by_gate: dict[str, list[float]] = {}
-    for r in rows:
+    by_day: dict[str, dict[str, list[float]]] = {}
+    for day, r in rows:
         if r.get("net_r") is None:
             continue
         key = "opened" if r.get("opened") else str((r.get("blocked_by") or [r.get("final_blocker") or "?"])[0])
@@ -61,8 +63,11 @@ def _gates(days: int = 7) -> Any:
         if len(parts) >= 3 and parts[-1].rstrip("s").isdigit():   # market_closed:15m:10800s → market_closed
             key = parts[0]
         by_gate.setdefault(key, []).append(float(r["net_r"]))
+        by_day.setdefault(key, {}).setdefault(day, []).append(float(r["net_r"]))
+    # Gün kümeli sınama için gün başına ortalama (rs_hypo).
     return {"window_days": days, "resolved": sum(len(v) for v in by_gate.values()),
-            "by_first_blocker": {k: {"n": len(v), "mean_net_r": round(sum(v) / len(v), 4)}
+            "by_first_blocker": {k: {"n": len(v), "mean_net_r": round(sum(v) / len(v), 4),
+                                     "day_means": {d: round(sum(x) / len(x), 4) for d, x in sorted(by_day[k].items())}}
                                  for k, v in sorted(by_gate.items())}}
 
 
@@ -76,6 +81,12 @@ def _agent_eval() -> Any:
     from packages.learning import agent_eval
 
     return agent_eval.evaluate()
+
+
+def _reactions() -> Any:
+    from packages.learning import reaction_study
+
+    return reaction_study.report()
 
 
 def _regime() -> Any:
@@ -92,6 +103,7 @@ SECTIONS: dict[str, Callable[[], Any]] = {
     "stress": _stress,
     "gate_counterfactual": _gates,
     "owner_feedback": _feedback,
+    "reaction_study": _reactions,
     "agent_eval": _agent_eval,
     "regime": _regime,
 }
