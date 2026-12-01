@@ -912,6 +912,19 @@ def run_once() -> dict:
         live_replay_status = f"ERROR:{type(exc).__name__}"
         errors.append(_err("live_replay", exc))
 
+    # Ajanlar (ag_news, ag_risk; ücretsiz model): haber etiketi ve risk denetimi. Kanıt
+    # üretir, karar zincirine bağlı değildir.
+    agents_status = "ERROR"
+    laps.append(("agents", time.monotonic()))
+    try:
+        from packages.agent import news_analyst as _na
+        from packages.agent import risk_auditor as _ra
+        na, ra = _na.run(), _ra.run()
+        agents_status = f"news:{na.get('status')}:{na.get('labels', 0)} risk:{ra.get('status')}:{ra.get('new', 0)}"
+    except Exception as exc:  # defensive — worker patlamamalı
+        agents_status = f"ERROR:{type(exc).__name__}"
+        errors.append(_err("agents", exc))
+
     # Konsey karnesi (SALT-ANALİZ, flag YOK). Katmanlar-arası kombinasyon
     # analizi: modül yayılımları + ikili çiftler + rejim/güven kırılımları +
     # veriden-türetilen sanki-filtreler. Owner 2026-07-12 elle analizinin
@@ -1127,6 +1140,7 @@ def run_once() -> dict:
         "gate_counterfactual_status": gate_counterfactual_status,  # kapı karşı-olgu defteri (salt ölçüm)
         "champion_replay_status": champion_replay_status,  # aday ağırlık kayıttan replay (salt ölçüm)
         "live_replay_status": live_replay_status,  # kayıtlı girdilerle canlı karar kodu (salt ölçüm)
+        "agents_status": agents_status,  # haber analisti + risk denetçisi (kanıt)
         "subsignal_scorecard_status": subsignal_scorecard_status,  # D5 sinyal karnesi (DISABLED=flag OFF)
         "tf_scoring_v2_shadow_status": tf_scoring_v2_shadow_status,  # v4 teknik yönü (gölge)
         "tf_scoring_race_status": tf_scoring_race_status,  # teknik oy yarışı

@@ -95,6 +95,18 @@ def _live_replay() -> Any:
     return live_replay.latest()
 
 
+def _news_agent() -> Any:
+    from packages.agent import news_analyst
+
+    return news_analyst.report()
+
+
+def _risk_audit() -> Any:
+    from packages.agent import risk_auditor
+
+    return risk_auditor.report()
+
+
 def _regime() -> Any:
     from packages.decision import read_model
     from packages.regime import report as regime_report
@@ -107,6 +119,8 @@ SECTIONS: dict[str, Callable[[], Any]] = {
     "subsignal_scorecard": _subsignal,
     "champion_replay": _replay,
     "live_replay": _live_replay,
+    "news_agent": _news_agent,
+    "risk_audit": _risk_audit,
     "stress": _stress,
     "gate_counterfactual": _gates,
     "owner_feedback": _feedback,

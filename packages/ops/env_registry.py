@@ -146,6 +146,8 @@ REGISTRY: dict[str, str] = {
     "MFA_PATH": "path",
     "SECRETS_VAULT_PATH": "path",
     "LIVE_REPLAY_PATH": "path",
+    "NEWS_AGENT_LABELS_PATH": "path",
+    "RISK_AUDIT_PATH": "path",
     "REFERENCE_DATA_PATH": "path",
     "EVENT_OFFSETS_PATH": "path",
     "EVENT_OUTCOMES_PATH": "path",

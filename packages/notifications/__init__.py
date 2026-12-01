@@ -49,6 +49,7 @@ NotificationType = str
 #   catalyst_imminent · dqs_dropped
 #   position_near_sl · position_near_tp
 #   event_outcome (açıklanan olayın sonucu/tepkisi ve planlanmamış piyasa şoku — market_shock.py)
+#   risk_audit (risk denetçisi ajanı: yoğunlaşma, çelişen pozisyon, veri anomalisi — packages/agent/risk_auditor.py)
 
 
 @dataclass
